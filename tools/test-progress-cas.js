@@ -427,6 +427,18 @@ async function main() {
   check('带确认令牌后真正删除', r.success === true && r.dryRun === false && r.removed.join(',') === 'o2', JSON.stringify(r).slice(0, 160))
   check('只剩 o1', Object.keys(col('orders')).join(',') === 'o1', Object.keys(col('orders')).join(','))
 
+  // --- 场景 13：未知动作的报错不能被"缺少订单ID"掩盖 ---
+  console.log('\n[场景 13] 未知动作 vs 缺少 id 的报错必须区分')
+  seed()
+  currentOpenid = ADMIN
+  r = await orderAdminFn.main({ action: 'findDuplicateOrder' })   // 少一个 s：模拟云函数未重新部署/拼错
+  check('未知动作给出明确提示（含"未知操作"）', r.success === false && /未知操作/.test(r.error || ''), JSON.stringify(r))
+  check('不会被误报成"缺少订单ID"', !/缺少订单ID/.test(r.error || ''), String(r.error))
+  r = await orderAdminFn.main({ action: 'updateOrder' })
+  check('动作合法但缺 id → 仍报"缺少订单ID"', r.success === false && /缺少订单ID/.test(r.error || ''), JSON.stringify(r))
+  r = await orderAdminFn.main({ action: 'complete' })
+  check('RULES 里的动作缺 id → 报"缺少订单ID"（未被误判为未知）', r.success === false && /缺少订单ID/.test(r.error || ''), JSON.stringify(r))
+
   console.log('\n=======================================')
   console.log('通过 ' + pass + ' 项，失败 ' + failures.length + ' 项')
   if (failures.length) {

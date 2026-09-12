@@ -271,6 +271,14 @@ async function handle(event) {
     }
   }
 
+  // 走到这里，还剩「改订单状态」一族动作（RULES 表）与 updateOrder，它们都需要 id。
+  // 必须先判「动作是否存在」再判「id 是否缺失」：
+  // 否则传了未知动作（**最常见的原因就是云函数没重新部署到最新版本**）会被下面的
+  // 「缺少订单ID」截胡，给出误导性报错，而真正的「未知操作」提示永远到不了。
+  const restActions = ['updateOrder'].concat(Object.keys(RULES))
+  if (action && restActions.indexOf(action) === -1) {
+    throw new Error('未知操作「' + String(action) + '」：请确认 order_admin 云函数已重新部署为最新版本')
+  }
   if (!id) throw new Error('缺少订单ID')
 
   // 修改单个订单信息（订单号 order_no 锁死不可改；留痕 updated_by/updated_at）
