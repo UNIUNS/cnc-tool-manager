@@ -1,5 +1,6 @@
 const app = getApp()
 const { canModule } = require('../../utils/permission')
+const { errTitle } = require('../../utils/err')
 const PAGE_SIZE = 20
 const PRESET_PROCESSES = ['正面', '反面', '侧面']
 
@@ -251,13 +252,18 @@ this.setData({ isAdmin: user ? user.role !== 'worker' : false, canOrders: canMod
         wx.cloud.callFunction({
           name: 'order_admin',
           data: { action: 'setProcesses', ids: ids, processes: processes }
-        }).then(() => {
+        }).then(res => {
+          const r = res.result || {}
+          if (r.success === false) {
+            wx.showToast({ title: r.error || '设置失败', icon: 'none' })
+            return
+          }
           wx.showToast({ title: '已设置 ' + ids.length + ' 个订单', icon: 'none' })
           this.setData({ batchMode: false, selectedIds: [] })
           this.loadData(true)
         }).catch(err => {
           console.error(err)
-          wx.showToast({ title: '设置失败，请确认云函数已部署', icon: 'none' })
+          wx.showToast({ title: errTitle(err, '设置失败'), icon: 'none' })
         })
       }
     })

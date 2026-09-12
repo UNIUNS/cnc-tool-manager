@@ -1,6 +1,7 @@
 const app = getApp()
 const { resolvePhotoUrls } = require('../../../utils/photo')
 const { canModule } = require('../../../utils/permission')
+const { errTitle } = require('../../../utils/err')
 
 Page({
   data: {
@@ -103,11 +104,16 @@ this.setData({ isAdmin: user ? user.role !== 'worker' : false, canOrders: canMod
     wx.cloud.callFunction({
       name: 'order_admin',
       data: { action: action, id: this.data.order._id }
-    }).then(() => {
+    }).then((resp) => {
+      const r = resp.result || {}
+      if (r.success === false) {
+        wx.showToast({ title: r.error || '操作失败', icon: 'none' })
+        return
+      }
       const statusMap = { complete: 'completed', close: 'closed', reopen: 'active' }
       wx.showToast({ title: '操作成功', icon: 'success' })
       this.setData({ 'order.status': statusMap[action] })
-    }).catch(() => wx.showToast({ title: '操作失败', icon: 'none' }))
+    }).catch((err) => wx.showToast({ title: errTitle(err, '操作失败'), icon: 'none' }))
   },
 
   previewImage(e) {

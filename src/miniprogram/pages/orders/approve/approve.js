@@ -1,5 +1,6 @@
 const app = getApp()
 const { resolvePhotoUrls } = require('../../../utils/photo')
+const { errTitle } = require('../../../utils/err')
 const { TEMPLATE_SUBMIT_NOTICE, requestSubscribe } = require('../../../utils/subscribe')
 
 Page({
@@ -21,13 +22,20 @@ Page({
       data: { action: 'listForAdmin', status: 'pending' }
     }).then((resp) => {
       const r = resp.result || {}
+      // 云函数返回 {success:false} 时必须显式提示，否则会被当成"没有待审核数据"
+      if (r.success === false) {
+        wx.showToast({ title: r.error || '加载失败', icon: 'none' })
+        this.setData({ loading: false })
+        return
+      }
       const list = r.list || []
       return resolvePhotoUrls(list).then((items) => {
         this.setData({ list: items, loading: false })
       })
-    }).catch(() => {
+    }).catch((err) => {
+      console.error(err)
       this.setData({ loading: false })
-      wx.showToast({ title: '加载失败，请确认云函数已部署', icon: 'none' })
+      wx.showToast({ title: errTitle(err, '加载失败'), icon: 'none' })
     })
   },
 

@@ -20,7 +20,39 @@ const RULES = {
   reopen: { from: ['completed', 'closed'], to: 'active', stamp: '', by: 'reopened_by' }
 }
 
+// 统计订单「已审核通过」的合格数合计。
+// 注意：不能再用 limit(1000) 一次拉取后在内存求和——超过 1000 条会静默少算，
+// 会让管理员把需求数量改到小于真实产量（P0-3）。改为分页累加，超出安全上限时**明确报错**而非静默截断。
+const SUM_PAGE_SIZE = 100
+const SUM_MAX_PAGES = 20   // 单页 100 条 → 最多核对 2000 条
+
+async function sumApprovedGood(orderNo) {
+  let sum = 0
+  for (let page = 0; page < SUM_MAX_PAGES; page++) {
+    const res = await db.collection('worker_submissions')
+      .where({ order_no: orderNo, status: 'approved' })
+      .orderBy('_id', 'asc')      // 固定顺序，避免翻页时漏读/重读
+      .skip(page * SUM_PAGE_SIZE)
+      .limit(SUM_PAGE_SIZE)
+      .get()
+    const rows = res.data || []
+    rows.forEach(function (r) { sum += r.good_qty || 0 })
+    if (rows.length < SUM_PAGE_SIZE) return sum
+  }
+  throw new Error('该订单的报工记录超过 ' + (SUM_PAGE_SIZE * SUM_MAX_PAGES) + ' 条，无法一次核对，请联系管理员')
+}
+
+// 统一错误协议：所有异常转成 { success:false, error } 返回，前端只读 error 字段。
+// 与 qr_code / worker_submission / tool_claim 等函数的写法保持一致。
 exports.main = async (event) => {
+  try {
+    return await handle(event)
+  } catch (e) {
+    return { success: false, error: e.message || '操作失败' }
+  }
+}
+
+async function handle(event) {
   const { action, id } = event
   const { OPENID } = cloud.getWXContext()
 
@@ -68,9 +100,7 @@ exports.main = async (event) => {
     if (data.total_qty !== undefined) {
       const t = parseInt(data.total_qty, 10)
       if (!t || t < 1) throw new Error('需求数量无效')
-      const approvedRes = await db.collection('worker_submissions').where({ order_no: rec.order_no, status: 'approved' }).limit(1000).get()
-      let approvedGood = 0
-      approvedRes.data.forEach(function (r) { approvedGood += r.good_qty || 0 })
+      const approvedGood = await sumApprovedGood(rec.order_no)
       if (t < approvedGood) throw new Error('需求数量不能小于已审核通过的合格数（' + approvedGood + ' 件），请先核实')
       data.total_qty = t
     }

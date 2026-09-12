@@ -30,6 +30,12 @@ Page({
       }
     }).then((resp) => {
       const r = resp.result || {}
+      // 云函数返回 {success:false} 时必须显式提示，否则会被当成"没有记录"
+      if (r.success === false) {
+        wx.showToast({ title: r.error || '加载失败', icon: 'none' })
+        this.setData({ loading: false })
+        return
+      }
       const list = r.list || []
       return resolvePhotoUrls(list).then((items) => {
         this.setData({
@@ -39,7 +45,11 @@ Page({
           loading: false
         })
       })
-    }).catch(() => this.setData({ loading: false }))
+    }).catch((err) => {
+      console.error(err)
+      this.setData({ loading: false })
+      wx.showToast({ title: '加载失败，请稍后重试', icon: 'none' })
+    })
   },
 
   setFilter(e) {
