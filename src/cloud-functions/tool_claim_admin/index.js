@@ -52,6 +52,8 @@ exports.main = async (event) => {
     if (!claim) throw new Error('申领记录不存在')
     if (claim.status === 'approved') return { success: true, already: true }
     if (claim.status === 'rejected') throw new Error('该申领已拒绝，无法通过')
+    // 白名单：只有 pending 可被审批，防止异常状态记录被误审批
+    if (claim.status !== 'pending') throw new Error('该申领当前状态异常，无法审批')
 
     // 检查库存是否充足
     const toolRes = await db.collection('tools').doc(claim.toolId).get()
@@ -115,6 +117,8 @@ exports.main = async (event) => {
     if (!claim) throw new Error('申领记录不存在')
     if (claim.status === 'rejected') return { success: true, already: true }
     if (claim.status === 'approved') throw new Error('该申领已通过，无法拒绝')
+    // 白名单：只有 pending 可被拒绝，防止异常状态记录被误处理
+    if (claim.status !== 'pending') throw new Error('该申领当前状态异常，无法拒绝')
 
     await db.collection('tool_claims').doc(claimId).update({
       data: {

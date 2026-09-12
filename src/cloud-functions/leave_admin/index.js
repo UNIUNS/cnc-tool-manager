@@ -52,6 +52,8 @@ exports.main = async (event) => {
     if (rec._openid === OPENID) throw new Error('不能审批自己的请假申请')
     if (rec.status === 'approved') return { success: true, already: true }
     if (rec.status === 'rejected') throw new Error('该申请已拒绝，无法批准')
+    // 白名单：只有 pending 可被批准，防止异常状态记录被误批准
+    if (rec.status !== 'pending') throw new Error('该申请当前状态异常，无法批准')
 
     await db.collection('leaves').doc(leaveId).update({
       data: {
@@ -84,6 +86,8 @@ exports.main = async (event) => {
     if (rec._openid === OPENID) throw new Error('不能审批自己的请假申请')
     if (rec.status === 'rejected') return { success: true, already: true }
     if (rec.status === 'approved') throw new Error('该申请已批准，无法拒绝')
+    // 白名单：只有 pending 可被拒绝，防止异常状态记录被误处理
+    if (rec.status !== 'pending') throw new Error('该申请当前状态异常，无法拒绝')
 
     await db.collection('leaves').doc(leaveId).update({
       data: {

@@ -52,6 +52,8 @@ exports.main = async (event) => {
     if (!rec) throw new Error('借用记录不存在')
     if (rec.status === 'approved') return { success: true, already: true }
     if (rec.status === 'rejected') throw new Error('该申请已拒绝，无法通过')
+    // 白名单：只有 pending 可被审批，防止异常状态记录被误审批
+    if (rec.status !== 'pending') throw new Error('该申请当前状态异常，无法审批')
 
     const instRes = await db.collection('instruments').doc(rec.instrumentId).get()
     const inst = instRes.data
@@ -93,6 +95,8 @@ exports.main = async (event) => {
     if (!rec) throw new Error('借用记录不存在')
     if (rec.status === 'rejected') return { success: true, already: true }
     if (rec.status === 'approved') throw new Error('该申请已通过，无法拒绝')
+    // 白名单：只有 pending 可被拒绝，防止异常状态记录被误处理
+    if (rec.status !== 'pending') throw new Error('该申请当前状态异常，无法拒绝')
 
     await db.collection('instrument_records').doc(recordId).update({
       data: {
