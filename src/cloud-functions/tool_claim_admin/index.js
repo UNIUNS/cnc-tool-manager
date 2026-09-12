@@ -177,9 +177,8 @@ async function handle(event) {
     if (!name) throw new Error('请输入刀具名称')
     const claimTypes = Array.isArray(t.claim_types) ? t.claim_types : []
     if (claimTypes.length === 0) throw new Error('请至少选择一种领用方式')
-    const stockNum = parseInt(t.stock, 10)
+    // safe_stock 是基础资料，编辑与新增都校验
     const safeStockNum = parseInt(t.safe_stock, 10)
-    if (isNaN(stockNum) || stockNum < 0) throw new Error('库存数量无效')
     if (isNaN(safeStockNum) || safeStockNum < 0) throw new Error('安全库存无效')
 
     // 基础资料：编号/名称/规格/单位/位置/领用方式/安全库存
@@ -197,10 +196,13 @@ async function handle(event) {
       // 编辑：只更新基础资料，**不覆盖 stock 与 status**。
       // stock 只能通过 adjustStock 盘点动作改；status 只能通过审批流程改。
       // 否则表单里带的旧库存会覆盖掉审批刚扣减的实时库存，造成账实不一致。
+      // 因此这里不解析、不校验 t.stock（前端编辑时也不再传）。
       await db.collection('tools').doc(event.toolId).update({ data: base })
       return { success: true, id: event.toolId }
     }
-    // 新增：才写入初始库存与初始状态
+    // 新增：才解析/校验初始库存，并写入初始库存与初始状态
+    const stockNum = parseInt(t.stock, 10)
+    if (isNaN(stockNum) || stockNum < 0) throw new Error('库存数量无效')
     const data = Object.assign({ stock: stockNum, status: 'active' }, base)
     const addRes = await db.collection('tools').add({ data })
     return { success: true, id: addRes._id }
