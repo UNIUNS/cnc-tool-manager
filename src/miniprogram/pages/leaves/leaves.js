@@ -35,10 +35,15 @@ Page({
         data: { action: 'list', status: t === 'history' ? 'history' : '' }
       }).then(res => {
         const result = res.result || {}
+        if (result.success === false) {
+          this.setData({ loading: false })
+          wx.showToast({ title: result.error || '加载失败', icon: 'none' })
+          return
+        }
         this.setData({ list: result.list || [], loading: false })
       }).catch(err => {
         console.error('加载请假失败', err)
-        wx.showToast({ title: '加载失败，请确认云函数已部署', icon: 'none' })
+        wx.showToast({ title: errTitle(err, '加载失败'), icon: 'none' })
         this.setData({ loading: false })
       })
     } else {
@@ -48,15 +53,15 @@ Page({
         data: { action: 'listMine' }
       }).then(res => {
         const result = res.result || {}
-        if (result.error) {
-          wx.showToast({ title: result.error, icon: 'none' })
+        if (result.success === false) {
+          wx.showToast({ title: result.error || '加载失败', icon: 'none' })
           this.setData({ loading: false })
           return
         }
         this.setData({ list: result.list || [], loading: false })
       }).catch(err => {
         console.error('加载请假失败', err)
-        wx.showToast({ title: '加载失败，请确认云函数已部署', icon: 'none' })
+        wx.showToast({ title: errTitle(err, '加载失败'), icon: 'none' })
         this.setData({ loading: false })
       })
     }
@@ -102,12 +107,17 @@ Page({
         wx.cloud.callFunction({
           name: 'leave_admin',
           data: { action: 'approve', leaveId: id }
-        }).then(() => {
+        }).then((resp) => {
+          const r = resp.result || {}
+          if (r.success === false) {
+            wx.showToast({ title: r.error || '审批失败', icon: 'none' })
+            return
+          }
           wx.showToast({ title: '已批准', icon: 'success' })
           this.loadData()
         }).catch(err => {
           console.error('审批失败', err)
-          wx.showToast({ title: '操作失败', icon: 'error' })
+          wx.showToast({ title: errTitle(err, '操作失败'), icon: 'none' })
         })
       }
     })
@@ -126,12 +136,17 @@ Page({
         wx.cloud.callFunction({
           name: 'leave_admin',
           data: { action: 'reject', leaveId: id, rejectReason: res.content || '' }
-        }).then(() => {
+        }).then((resp) => {
+          const r = resp.result || {}
+          if (r.success === false) {
+            wx.showToast({ title: r.error || '拒绝失败', icon: 'none' })
+            return
+          }
           wx.showToast({ title: '已拒绝', icon: 'none' })
           this.loadData()
         }).catch(err => {
           console.error('拒绝失败', err)
-          wx.showToast({ title: '操作失败', icon: 'error' })
+          wx.showToast({ title: errTitle(err, '操作失败'), icon: 'none' })
         })
       }
     })
