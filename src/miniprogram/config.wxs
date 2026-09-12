@@ -1,0 +1,81 @@
+// ===========================================================================
+// 厂别配置（WXS 版 · 自动生成，供 wxml 直接读）
+//
+// 本文件由 tools/sync-shared.js 生成，请勿手工编辑。
+// 请改 src/shared/config.js 后重新运行 node tools/sync-shared.js
+// ===========================================================================
+
+var CFG = {
+  "plantName": "(示例) CNC 加工厂",
+  "miniState": "formal",
+  "processes": [
+    "正面",
+    "反面",
+    "侧面"
+  ],
+  "machines": [
+    "M01",
+    "M02",
+    "M03",
+    "M04",
+    "M05",
+    "M06",
+    "M07",
+    "M08",
+    "M09",
+    "M10"
+  ],
+  "shifts": [
+    {
+      "key": "day",
+      "label": "白班"
+    },
+    {
+      "key": "night",
+      "label": "夜班"
+    }
+  ],
+  "leaveTypes": [
+    "事假",
+    "病假",
+    "年假",
+    "调休",
+    "其他"
+  ],
+  "templates": {
+    "submit": "xwURcVuaITAHPbsvS9ctOqfwmycXpDVkehEElvOp-Uc",
+    "result": "S8S96Qt5poPN1LYdyqIrkr4b9aeLML4BkmDaA_kA36I"
+  },
+  "templateKeys": {
+    "admin": {
+      "name": "name1",
+      "thing": "thing2",
+      "time": "time15",
+      "status": "phrase17",
+      "remark": "thing5"
+    },
+    "result": {
+      "thing": "thing1",
+      "content": "thing2",
+      "teacher": "name3",
+      "time": "time4",
+      "status": "phrase13"
+    }
+  }
+}
+
+// 班次：key → 界面文案
+function shiftLabel(key) {
+  for (var i = 0; i < CFG.shifts.length; i++) {
+    if (CFG.shifts[i].key === key) return CFG.shifts[i].label
+  }
+  return key || ''
+}
+
+// 班次下拉用：{key,label} 数组
+function shifts() { return CFG.shifts }
+
+// 工序预设
+function processes() { return CFG.processes }
+
+module.exports = { shifts: shifts, shiftLabel: shiftLabel, processes: processes }

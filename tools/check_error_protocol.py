@@ -59,7 +59,11 @@ def scan_cloud_functions():
             continue
         src = read(idx)
         # 协议实现：出现 { success: false, ... }（即把异常转成返回值而不是抛出去）
-        implements = bool(re.search(r'success:\s*false', src))
+        # 2026-09-12 起包装层已抽到公共层：文件里只 require('./_shared/protocol') 也算已实现，
+        # 因为 wraps 后的返回值形状由那一处统一保证。两种写法都要认，否则会误报"未实现"。
+        implements = bool(re.search(r'success:\s*false', src)) or bool(
+            re.search(r"require\(\s*['\"]\./_shared/protocol['\"]\s*\)", src)
+        )
         # 裸 throw：函数体内直接 throw new Error
         has_throw = bool(re.search(r'throw new Error', src))
         rows.append((name, implements, has_throw, src.count('\n') + 1))

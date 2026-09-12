@@ -2,14 +2,8 @@ const cloud = require('wx-server-sdk')
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV })
 const db = cloud.database()
 
-// 权限判断：super_admin 全模块；admin 按 modules 字段；worker 无权限
-function canModule(user, mod) {
-  if (!user) return false
-  if (user.role === 'super_admin') return true
-  if (user.role !== 'admin') return false
-  const m = user.modules || {}
-  return !!m[mod]
-}
+// ---- 公共层（母本在 src/shared/，由 tools/sync-shared.js 分发到 ./_shared/）----
+const { canModule } = require('./_shared/auth')
 
 // 分页取全量工作记录。
 // 注意：原来直接 .get() 不带 limit——服务端 SDK 默认只返回 100 条，
@@ -34,14 +28,11 @@ async function fetchAllSubmissions() {
 }
 
 // 统一错误协议：所有异常转成 { success:false, error } 返回，前端只读 error 字段。
-// （原来返回 { error } 没有 success 字段，属半协议，这里补齐）
-exports.main = async (event) => {
-  try {
-    return await handle(event)
-  } catch (e) {
-    return { success: false, error: e.message || '导出失败' }
-  }
-}
+// 包装层在公共层 _shared/protocol.js（母本 src/shared/protocol.js），所有云函数共用同一实现。
+const { wrap } = require('./_shared/protocol')
+
+exports.main = wrap(handle, '导出失败')
+
 
 async function handle(event) {
   const { OPENID } = cloud.getWXContext()

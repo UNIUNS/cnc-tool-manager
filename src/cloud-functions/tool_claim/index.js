@@ -3,34 +3,20 @@ cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV })
 const db = cloud.database()
 const _ = db.command
 
-// 通知精准化：只通知有该模块权限的普通管理员；老数据（无 modules 字段）视为全模块；模块无人负责时兜底通知超管
-async function getModuleAdmins(mod) {
-  const res = await db.collection('users').where(_.or([
-    { role: 'admin', ['modules.' + mod]: true },
-    { role: 'admin', modules: _.exists(false) }
-  ])).limit(100).get()
-  let admins = res.data
-  if (admins.length === 0) {
-    const supers = await db.collection('users').where({ role: 'super_admin' }).limit(20).get()
-    admins = supers.data
-  }
-  return admins
-}
+// ---- 公共层（母本在 src/shared/，由 tools/sync-shared.js 分发到 ./_shared/）----
+const { getModuleAdmins } = require('./_shared/auth')
+const { sendSubscribe, TEMPLATE_ADMIN_NOTICE, KEY_ADMIN } = require('./_shared/notify')
+const { nowTime } = require('./_shared/time')
+const { cut } = require('./_shared/text')
 
 const TYPES = ['claim', 'borrow', 'exchange']
 
-// 订阅消息模板与 key（与 worker_submission 保持一致）
-const TEMPLATE_ADMIN_NOTICE = 'xwURcVuaITAHPbsvS9ctOqfwmycXpDVkehEElvOp-Uc'
-const KEY_ADMIN = { name: 'name1', thing: 'thing2', time: 'time15', status: 'phrase17', remark: 'thing5' }
-const MINI_STATE = 'formal'
+// 统一错误协议：所有异常转成 { success:false, error } 返回，前端只读 error 字段。
+// 包装层在公共层 _shared/protocol.js（母本 src/shared/protocol.js），所有云函数共用同一实现。
+const { wrap } = require('./_shared/protocol')
 
-exports.main = async (event) => {
-  try {
-    return await handle(event)
-  } catch (e) {
-    return { success: false, error: e.message || '操作失败' }
-  }
-}
+exports.main = wrap(handle)
+
 
 async function handle(event) {
   const { toolId, toolName, toolCode, quantity, purpose, remark, type, oldToolModel, expectReturnDate, workerId, workerName } = event
@@ -101,36 +87,4 @@ async function handle(event) {
   }
 
   return { success: true }
-}
-
-function pad2(n) { return String(n).padStart(2, '0') }
-
-function nowTime() {
-  const d = new Date(Date.now() + 8 * 3600 * 1000)
-  return pad2(d.getUTCHours()) + ':' + pad2(d.getUTCMinutes())
-}
-
-function cut(v, n) { return String(v || '').slice(0, n) }
-
-// 发送订阅消息：未授权/额度用完/格式问题都静默降级，不影响业务；formal 失败自动降级 trial
-async function sendSubscribe(openid, templateId, data, page) {
-  if (!openid || !templateId) return
-  const states = MINI_STATE === 'formal' ? ['formal', 'trial'] : [MINI_STATE]
-  let lastErr = null
-  for (const state of states) {
-    try {
-      await cloud.openapi.subscribeMessage.send({
-        touser: openid,
-        templateId: templateId,
-        page: page || 'pages/index/index',
-        miniprogramState: state,
-        data: data
-      })
-      return
-    } catch (e) {
-      lastErr = e
-      console.warn('订阅消息发送失败', state, openid, templateId, e.errMsg || e.message || e)
-    }
-  }
-  if (lastErr) throw lastErr
 }

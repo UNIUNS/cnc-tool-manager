@@ -2,18 +2,10 @@ const cloud = require('wx-server-sdk')
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV })
 const db = cloud.database()
 
-// 云函数运行环境时区不固定（可能为 UTC），统一按北京时间（UTC+8）计算日期/月份
-function beijingNow() {
-  return new Date(Date.now() + 8 * 3600 * 1000)
-}
-function todayStr() {
-  const d = beijingNow()
-  return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0') + '-' + String(d.getUTCDate()).padStart(2, '0')
-}
-function monthStr() {
-  const d = beijingNow()
-  return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0')
-}
+// ---- 公共层（母本在 src/shared/，由 tools/sync-shared.js 分发到 ./_shared/）----
+const { canModule } = require('./_shared/auth')
+const { todayStr, monthStr } = require('./_shared/time')
+
 function round1(n) { return Math.round(n * 10) / 10 }
 function round2(n) { return Math.round(n * 100) / 100 }
 // 报废率（%）：报废 / (合格 + 报废)
@@ -121,14 +113,11 @@ async function buildMonthly(openid, isAdmin) {
 }
 
 // 统一错误协议：所有异常转成 { success:false, error } 返回，前端只读 error 字段。
-// 与 qr_code / worker_submission / order_admin 的写法保持一致。
-exports.main = async (event) => {
-  try {
-    return await handle(event)
-  } catch (e) {
-    return { success: false, error: e.message || '操作失败' }
-  }
-}
+// 包装层在公共层 _shared/protocol.js（母本 src/shared/protocol.js），所有云函数共用同一实现。
+const { wrap } = require('./_shared/protocol')
+
+exports.main = wrap(handle)
+
 
 async function handle(event) {
   const { OPENID } = cloud.getWXContext()
@@ -137,7 +126,8 @@ async function handle(event) {
   const user = userRes.data[0]
   if (!user) throw new Error('用户不存在，请先登录')
   // 管理员预览员工视角时，按员工口径返回数据（event.previewAsWorker）
-  const isAdmin = (user.role === 'super_admin' || (user.role === 'admin' && !!(user.modules || {}).orders)) && !event.previewAsWorker
+  // 是否按管理员口径看订单模块，统一走公共层的 canModule（与前端菜单显示同一套规则）
+  const isAdmin = canModule(user, 'orders') && !event.previewAsWorker
   const today = todayStr()
 
   let stats, lowStockTools, pendingList

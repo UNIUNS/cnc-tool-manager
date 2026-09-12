@@ -3,14 +3,10 @@ cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV })
 const db = cloud.database()
 const _ = db.command
 
-// 权限判断：super_admin 全模块；admin 按 modules 字段；worker 无权限
-function canModule(user, mod) {
-  if (!user) return false
-  if (user.role === 'super_admin') return true
-  if (user.role !== 'admin') return false
-  const m = user.modules || {}
-  return !!m[mod]
-}
+// ---- 公共层（母本在 src/shared/，由 tools/sync-shared.js 分发到 ./_shared/）----
+const { canModule } = require('./_shared/auth')
+const { splitProcess } = require('./_shared/text')
+const { SUM_PAGE_SIZE, SUM_MAX_PAGES, sumApprovedByProcess } = require('./_shared/orders')
 
 // 管理员订单状态操作：complete 标记完成 / close 关闭 / reopen 重新打开
 // 状态机：active →(complete/close) completed/closed →(reopen) active
@@ -21,12 +17,11 @@ const RULES = {
   reopen: { from: ['completed', 'closed'], to: 'active', stamp: '', by: 'reopened_by' }
 }
 
-// 统计订单「已审核通过」的合格数合计。
+// 统计订单「已审核通过」的合格数合计（**全部工序合计**）。
+// 与按工序的 sumApprovedByProcess 口径不同（这里不拆工序），用于
+// 「需求数量不能改小于已通过合格数」这条校验，两者不能互相替换。
 // 注意：不能再用 limit(1000) 一次拉取后在内存求和——超过 1000 条会静默少算，
 // 会让管理员把需求数量改到小于真实产量（P0-3）。改为分页累加，超出安全上限时**明确报错**而非静默截断。
-const SUM_PAGE_SIZE = 100
-const SUM_MAX_PAGES = 20   // 单页 100 条 → 最多核对 2000 条
-
 async function sumApprovedGood(orderNo) {
   let sum = 0
   for (let page = 0; page < SUM_MAX_PAGES; page++) {
@@ -47,10 +42,6 @@ async function sumApprovedGood(orderNo) {
 // 用途有两个：① 上线时给存量订单补字段（一次性迁移）；② 日后发现进度对不上时修复
 // （例如管理员直接在云开发控制台删改过报工记录，累计字段就会与实际记录不一致）。
 // 累计字段是派生的，随时可以从报工记录重算，因此这里以报工记录为唯一真相。
-function splitProcess(process) {
-  return String(process || '').split('+').map(function (s) { return s.trim() }).filter(Boolean)
-}
-
 // 分页读取全部订单（固定 _id 升序，避免翻页漏读/重读）
 async function readAllOrders() {
   const all = []
@@ -126,24 +117,6 @@ function valueDiffOf(keepRaw, otherRaw) {
   return out
 }
 
-async function sumApprovedByProcess(orderNo) {
-  const sums = {}
-  for (let page = 0; page < SUM_MAX_PAGES; page++) {
-    const res = await db.collection('worker_submissions')
-      .where({ order_no: orderNo, status: 'approved' })
-      .orderBy('_id', 'asc')
-      .skip(page * SUM_PAGE_SIZE)
-      .limit(SUM_PAGE_SIZE)
-      .get()
-    const rows = res.data || []
-    for (const r of rows) {
-      for (const p of splitProcess(r.process)) sums[p] = (sums[p] || 0) + (r.good_qty || 0)
-    }
-    if (rows.length < SUM_PAGE_SIZE) return sums
-  }
-  throw new Error('该订单的报工记录超过 ' + (SUM_PAGE_SIZE * SUM_MAX_PAGES) + ' 条，无法一次核对，请联系管理员')
-}
-
 // 比较两个工序累计对象是否等价（用于判断是否需要写回，避免无意义写入）
 function sameSums(a, b) {
   const clean = function (o) {
@@ -165,14 +138,11 @@ function sameSums(a, b) {
 }
 
 // 统一错误协议：所有异常转成 { success:false, error } 返回，前端只读 error 字段。
-// 与 qr_code / worker_submission / tool_claim 等函数的写法保持一致。
-exports.main = async (event) => {
-  try {
-    return await handle(event)
-  } catch (e) {
-    return { success: false, error: e.message || '操作失败' }
-  }
-}
+// 包装层在公共层 _shared/protocol.js（母本 src/shared/protocol.js），所有云函数共用同一实现。
+const { wrap } = require('./_shared/protocol')
+
+exports.main = wrap(handle)
+
 
 async function handle(event) {
   const { action, id } = event

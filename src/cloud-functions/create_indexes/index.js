@@ -1,15 +1,12 @@
 const cloud = require('wx-server-sdk')
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV })
 
-// 统一错误协议：异常转成 { success:false, error } 返回。
-// 注意：单个索引创建失败不抛错，会记进 results 的 status:'error'，便于一次建完全部。
-exports.main = async () => {
-  try {
-    return await handle()
-  } catch (e) {
-    return { success: false, error: e.message || '建索引失败' }
-  }
-}
+// 统一错误协议：所有异常转成 { success:false, error } 返回，前端只读 error 字段。
+// 包装层在公共层 _shared/protocol.js（母本 src/shared/protocol.js），所有云函数共用同一实现。
+const { wrap } = require('./_shared/protocol')
+
+exports.main = wrap(handle, '建索引失败')
+
 
 async function handle() {
   const db = cloud.database()

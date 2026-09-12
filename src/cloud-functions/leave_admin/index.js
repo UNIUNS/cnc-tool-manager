@@ -3,29 +3,18 @@ cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV })
 const db = cloud.database()
 const _ = db.command
 
-// 权限判断：super_admin 全模块；admin 按 modules 字段；worker 无权限
-function canModule(user, mod) {
-  if (!user) return false
-  if (user.role === 'super_admin') return true
-  if (user.role !== 'admin') return false
-  const m = user.modules || {}
-  return !!m[mod]
-}
-
-// 订阅消息模板与 key（与 worker_submission 保持一致）
-const TEMPLATE_RESULT_NOTICE = 'S8S96Qt5poPN1LYdyqIrkr4b9aeLML4BkmDaA_kA36I'
-const KEY_RESULT = { thing: 'thing1', content: 'thing2', teacher: 'name3', time: 'time4', status: 'phrase13' }
-const MINI_STATE = 'formal'
+// ---- 公共层（母本在 src/shared/，由 tools/sync-shared.js 分发到 ./_shared/）----
+const { canModule } = require('./_shared/auth')
+const { sendSubscribe, TEMPLATE_RESULT_NOTICE, KEY_RESULT } = require('./_shared/notify')
+const { nowTime } = require('./_shared/time')
+const { cut } = require('./_shared/text')
 
 // 统一错误协议：所有异常转成 { success:false, error } 返回，前端只读 error 字段。
-// 与 qr_code / worker_submission / order_admin 的写法保持一致。
-exports.main = async (event) => {
-  try {
-    return await handle(event)
-  } catch (e) {
-    return { success: false, error: e.message || '操作失败' }
-  }
-}
+// 包装层在公共层 _shared/protocol.js（母本 src/shared/protocol.js），所有云函数共用同一实现。
+const { wrap } = require('./_shared/protocol')
+
+exports.main = wrap(handle)
+
 
 async function handle(event) {
   const { action, leaveId, rejectReason, status } = event
@@ -124,36 +113,4 @@ async function handle(event) {
   }
 
   throw new Error('未知操作')
-}
-
-function pad2(n) { return String(n).padStart(2, '0') }
-
-function nowTime() {
-  const d = new Date(Date.now() + 8 * 3600 * 1000)
-  return pad2(d.getUTCHours()) + ':' + pad2(d.getUTCMinutes())
-}
-
-function cut(v, n) { return String(v || '').slice(0, n) }
-
-// 发送订阅消息：未授权/额度用完/格式问题都静默降级，不影响业务；formal 失败自动降级 trial
-async function sendSubscribe(openid, templateId, data, page) {
-  if (!openid || !templateId) return
-  const states = MINI_STATE === 'formal' ? ['formal', 'trial'] : [MINI_STATE]
-  let lastErr = null
-  for (const state of states) {
-    try {
-      await cloud.openapi.subscribeMessage.send({
-        touser: openid,
-        templateId: templateId,
-        page: page || 'pages/index/index',
-        miniprogramState: state,
-        data: data
-      })
-      return
-    } catch (e) {
-      lastErr = e
-      console.warn('订阅消息发送失败', state, openid, templateId, e.errMsg || e.message || e)
-    }
-  }
-  if (lastErr) throw lastErr
 }

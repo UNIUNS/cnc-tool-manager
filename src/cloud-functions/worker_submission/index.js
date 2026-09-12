@@ -3,71 +3,15 @@ cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV })
 const db = cloud.database()
 const _ = db.command
 
-// 通知精准化：只通知有该模块权限的普通管理员；老数据（无 modules 字段）视为全模块；模块无人负责时兜底通知超管
-async function getModuleAdmins(mod) {
-  const res = await db.collection('users').where(_.or([
-    { role: 'admin', ['modules.' + mod]: true },
-    { role: 'admin', modules: _.exists(false) }
-  ])).limit(100).get()
-  let admins = res.data
-  if (admins.length === 0) {
-    const supers = await db.collection('users').where({ role: 'super_admin' }).limit(20).get()
-    admins = supers.data
-  }
-  return admins
-}
-
-// 权限判断：super_admin 全模块；admin 按 modules 字段；worker 无权限
-function canModule(user, mod) {
-  if (!user) return false
-  if (user.role === 'super_admin') return true
-  if (user.role !== 'admin') return false
-  const m = user.modules || {}
-  return !!m[mod]
-}
-
-// 订阅消息模板 ID（与前端 utils/subscribe.js 保持一致）
-const TEMPLATE_ADMIN_NOTICE = 'xwURcVuaITAHPbsvS9ctOqfwmycXpDVkehEElvOp-Uc' // 作业提交提醒：新提交 → 管理员
-const TEMPLATE_RESULT_NOTICE = 'S8S96Qt5poPN1LYdyqIrkr4b9aeLML4BkmDaA_kA36I' // 点评完成提醒：审核结果 → 员工
-// 关键词 key 按后台“我的模板”校准（thing1/time2/... 是模板定义的内部 key）
-const KEY_ADMIN = { name: 'name1', thing: 'thing2', time: 'time15', status: 'phrase17', remark: 'thing5' }
-const KEY_RESULT = { thing: 'thing1', content: 'thing2', teacher: 'name3', time: 'time4', status: 'phrase13' }
-const MINI_STATE = 'formal' // 体验版测试可临时改为 'trial'
-
-// 北京时间日期（云函数时区不可靠，统一按 UTC+8 计算）
-function todayStr() {
-  const d = new Date(Date.now() + 8 * 3600 * 1000)
-  return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0') + '-' + String(d.getUTCDate()).padStart(2, '0')
-}
-
-function splitProcess(process) {
-  return String(process || '').split('+').map(s => s.trim()).filter(Boolean)
-}
-
-// 统计订单各工序「已审核通过」的合格数合计（提交校验与审批校验共用）。
-// 注意：不能再用 limit(1000) 一次拉取——报工记录超过 1000 条后会静默少算，
-// 使「已做数量」偏小，**超额报工和超额审批都会被放行**（P0-3）。
-// 改为分页累加，超出安全上限时**明确报错**而非静默截断。
-const SUM_PAGE_SIZE = 100
-const SUM_MAX_PAGES = 20   // 单页 100 条 → 最多核对 2000 条
-
-async function sumApprovedByProcess(orderNo) {
-  const sums = {}
-  for (let page = 0; page < SUM_MAX_PAGES; page++) {
-    const res = await db.collection('worker_submissions')
-      .where({ order_no: orderNo, status: 'approved' })
-      .orderBy('_id', 'asc')      // 固定顺序，避免翻页时漏读/重读
-      .skip(page * SUM_PAGE_SIZE)
-      .limit(SUM_PAGE_SIZE)
-      .get()
-    const rows = res.data || []
-    for (const r of rows) {
-      for (const p of splitProcess(r.process)) sums[p] = (sums[p] || 0) + (r.good_qty || 0)
-    }
-    if (rows.length < SUM_PAGE_SIZE) return sums
-  }
-  throw new Error('该订单的报工记录超过 ' + (SUM_PAGE_SIZE * SUM_MAX_PAGES) + ' 条，无法一次核对，请联系管理员')
-}
+// ---- 公共层 ----------------------------------------------------------------
+// 母本在 src/shared/，由 tools/sync-shared.js 分发到 ./_shared/。
+// 权限规则、订阅消息、时间口径、工序拆分、「已通过合格数」统计一律走公共层，
+// 避免同一条规则在多个云函数里各存一份、改一处漏一处。
+const { canModule, getModuleAdmins } = require('./_shared/auth')
+const { sendSubscribe, TEMPLATE_ADMIN_NOTICE, TEMPLATE_RESULT_NOTICE, KEY_ADMIN, KEY_RESULT } = require('./_shared/notify')
+const { nowTime, todayStr } = require('./_shared/time')
+const { cut, splitProcess } = require('./_shared/text')
+const { sumApprovedByProcess } = require('./_shared/orders')
 
 // 读取订单各工序「已审核通过」的累计合格数（批次 2-b 起）。
 // 优先读订单上的累计字段 done_by_process（一次读就够，不再全量扫描）；
@@ -116,13 +60,12 @@ async function incOrderProgress(orderId, parts, good, total) {
   }
 }
 
-exports.main = async (event) => {
-  try {
-    return await handle(event)
-  } catch (e) {
-    return { success: false, error: e.message || '操作失败' }
-  }
-}
+// 统一错误协议：所有异常转成 { success:false, error } 返回，前端只读 error 字段。
+// 包装层在公共层 _shared/protocol.js（母本 src/shared/protocol.js），所有云函数共用同一实现。
+const { wrap } = require('./_shared/protocol')
+
+exports.main = wrap(handle)
+
 
 async function handle(event) {
   const { OPENID } = cloud.getWXContext()
@@ -371,50 +314,11 @@ async function handle(event) {
   return { success: true, id: res._id }
 }
 
-function pad2(n) { return String(n).padStart(2, '0') }
-
 // 分页参数：page 从 1 开始，pageSize 默认 20 上限 100
 function pageArgs(event, defSize) {
   const page = Math.max(parseInt(event.page, 10) || 1, 1)
   const pageSize = Math.min(Math.max(parseInt(event.pageSize, 10) || defSize, 1), 100)
   return { page: page, pageSize: pageSize }
-}
-
-function nowStr() {
-  const d = new Date(Date.now() + 8 * 3600 * 1000)
-  return d.getUTCFullYear() + '-' + pad2(d.getUTCMonth() + 1) + '-' + pad2(d.getUTCDate()) + ' ' + pad2(d.getUTCHours()) + ':' + pad2(d.getUTCMinutes())
-}
-
-// 微信 time 类型字段只接受 HH:mm 格式（如 15:01），完整日期会被拒收
-function nowTime() {
-  const d = new Date(Date.now() + 8 * 3600 * 1000)
-  return pad2(d.getUTCHours()) + ':' + pad2(d.getUTCMinutes())
-}
-
-function cut(v, n) { return String(v || '').slice(0, n) }
-
-
-// 发送订阅消息：未授权/额度用完/格式问题都静默降级，不影响业务；formal 失败自动降级 trial（适配体验版测试）
-async function sendSubscribe(openid, templateId, data, page) {
-  if (!openid || !templateId) return
-  const states = MINI_STATE === 'formal' ? ['formal', 'trial'] : [MINI_STATE]
-  let lastErr = null
-  for (const state of states) {
-    try {
-      await cloud.openapi.subscribeMessage.send({
-        touser: openid,
-        templateId: templateId,
-        page: page || 'pages/index/index',
-        miniprogramState: state,
-        data: data
-      })
-      return
-    } catch (e) {
-      lastErr = e
-      console.warn('订阅消息发送失败', state, openid, templateId, e.errMsg || e.message || e)
-    }
-  }
-  if (lastErr) throw lastErr
 }
 
 // 云存储权限同数据库权限：跨用户读取 cloud:// 文件必须走云函数转临时链接（前端转会报 STORAGE_EXCEED_AUTHORITY）

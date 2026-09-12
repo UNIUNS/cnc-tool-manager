@@ -5,8 +5,15 @@ const db = cloud.database()
 const COLLECTIONS = ['worker_submissions', 'tool_claims', 'instrument_records']
 const COUNT = 55
 
-const PROCESSES = ['正面', '反面', '侧面', '正面+反面', '钻孔', '精铣']
-const MACHINES = ['M01', 'M02', 'M03', 'M04', 'M05']
+// ---- 公共层：工序表与机台表取自厂别配置（母本 src/shared/config.js）----
+// 测试数据走同一份配置，换厂后造的测试数据与真实可选项一致，
+// 不会出现"测试数据里有个工序，实际选项里没有"这种对不上的情况。
+const config = require('./_shared/config')
+// 组合工序（"正面+反面"）由前两道工序拼出，与线上的多工序规则一致（用 + 连接）
+const PROCESSES = config.processes.concat(
+  config.processes.length >= 2 ? [config.processes[0] + '+' + config.processes[1]] : []
+)
+const MACHINES = config.machines
 const TOOLS = [
   { name: '硬质合金铣刀 D10', code: 'T010' },
   { name: '外圆车刀 90°', code: 'T021' },
@@ -34,14 +41,11 @@ async function insertBatch(collection, docs) {
 }
 
 // 统一错误协议：所有异常转成 { success:false, error } 返回，前端只读 error 字段。
-// 注意：本函数属开发测试工具，开源/交付时应明确标注（见 docs/优化方案-20260912.md 批次 4）。
-exports.main = async (event) => {
-  try {
-    return await handle(event)
-  } catch (e) {
-    return { success: false, error: e.message || '操作失败' }
-  }
-}
+// 包装层在公共层 _shared/protocol.js（母本 src/shared/protocol.js），所有云函数共用同一实现。
+const { wrap } = require('./_shared/protocol')
+
+exports.main = wrap(handle)
+
 
 async function handle(event) {
   const { OPENID } = cloud.getWXContext()
