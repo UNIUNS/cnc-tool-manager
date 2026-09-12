@@ -468,6 +468,40 @@ async function main() {
   r = await orderAdminFn.main({ action: 'mergeDuplicateOrders' })
   check('字段集合一致时不报差异', r.hasFieldDiff === false && r.planned[0].fieldDiff.length === 0, JSON.stringify(r.planned[0].fieldDiff))
 
+  // --- 场景 15：取值冲突（valueDiff）与人工指定保留份（keep） ---
+  console.log('\n[场景 15] 取值冲突识别 + keep 覆盖保留份')
+  seed()
+  // o1（seed）与 o3：active、无 closed_at；o2：closed 且带 closed_at
+  col('orders')['o2'] = { _id: 'o2', order_no: 'ORD-1', part_name: '法兰', total_qty: 100, processes: ['正面'], status: 'closed', created_at: '2026-09-01T00:00:00.000Z', closed_at: '2026-09-06T00:00:00.000Z' }
+  col('orders')['o3'] = { _id: 'o3', order_no: 'ORD-1', part_name: '法兰', total_qty: 100, processes: ['正面'], status: 'active', created_at: '2026-09-01T00:00:00.000Z' }
+  currentOpenid = ADMIN
+  r = await orderAdminFn.main({ action: 'mergeDuplicateOrders' })
+  const g1 = r.planned[0]
+  const sf = function (vdList, id) {
+    const hit = vdList.filter(function (x) { return x.id === id })[0] || { fields: [] }
+    return hit.fields.filter(function (f) { return f.field === 'status' })[0] || {}
+  }
+  const st2 = sf(g1.valueDiff, 'o2')
+  check('valueDiff 报出 status 取值冲突（保留 active / 待删 closed）', st2.keep === 'active' && st2.removed === 'closed', JSON.stringify(st2))
+  check('字段集合差异同时报出 closed_at', g1.fieldDiff[0].onlyInRemoved.join(',') === 'closed_at', JSON.stringify(g1.fieldDiff))
+  check('默认仍自动保留 _id 最小者 o1', g1.keep === 'o1', String(g1.keep))
+  check('有取值冲突时 hasValueDiff 为真', r.hasValueDiff === true, String(r.hasValueDiff))
+  // 人工指定保留「已关闭」的那一份
+  r = await orderAdminFn.main({ action: 'mergeDuplicateOrders', keep: { 'ORD-1': 'o2' } })
+  check('keep 覆盖后保留 o2、待删 o1/o3', r.planned[0].keep === 'o2' && r.planned[0].remove.join(',') === 'o1,o3', JSON.stringify(r.planned[0].remove))
+  check('覆盖后 closed_at 变为 onlyInKeep', r.planned[0].fieldDiff[0].onlyInKeep.join(',') === 'closed_at', JSON.stringify(r.planned[0].fieldDiff))
+  const st1 = sf(r.planned[0].valueDiff, 'o1')
+  check('覆盖后 status 冲突方向反转（保留 closed）', st1.keep === 'closed' && st1.removed === 'active', JSON.stringify(st1))
+  // 参数校验：拼错单号 / 指定了别组的文档，都必须明确报错
+  r = await orderAdminFn.main({ action: 'mergeDuplicateOrders', keep: { 'ORD-NOPE': 'o1' } })
+  check('keep 里单号不在重复清单 → 明确报错', r.success === false && /不在重复清单中/.test(r.error || ''), String(r.error))
+  r = await orderAdminFn.main({ action: 'mergeDuplicateOrders', keep: { 'ORD-1': 'o9' } })
+  check('keep 指定别组文档 → 明确报错', r.success === false && /不属于订单/.test(r.error || ''), String(r.error))
+  check('报错时没有删任何文档', Object.keys(col('orders')).length === 3, String(Object.keys(col('orders')).length))
+  // 按 keep 真删，验证留下的正是人工选的那一份
+  r = await orderAdminFn.main({ action: 'mergeDuplicateOrders', keep: { 'ORD-1': 'o2' }, confirm: 'DELETE_DUPLICATE_ORDERS' })
+  check('按 keep 真删后只剩 o2，且状态保持 closed', Object.keys(col('orders')).join(',') === 'o2' && col('orders')['o2'].status === 'closed', Object.keys(col('orders')).join(',') + '/' + (col('orders')['o2'] || {}).status)
+
   console.log('\n=======================================')
   console.log('通过 ' + pass + ' 项，失败 ' + failures.length + ' 项')
   if (failures.length) {

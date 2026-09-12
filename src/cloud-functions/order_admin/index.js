@@ -87,7 +87,8 @@ async function groupDuplicates(allOrders) {
         // 字段名清单（不含 _id）：清理前用来比对副本字段集合是否一致，
         // 避免删掉「持有独有字段取值」的那一份（例如只有它手工补过 drawing_no）
         keys: Object.keys(o).filter(function (k) { return k !== '_id' }).sort(),
-        refs: refs.total || 0
+        refs: refs.total || 0,
+        raw: o     // 内部用：合并时比对「同名字段的取值」；对外返回前会剥掉
       })
     }
     const submissions = await db.collection('worker_submissions').where({ order_no: no }).count()
@@ -103,6 +104,26 @@ async function groupDuplicates(allOrders) {
     })
   }
   return groups
+}
+
+// 比对「同名字段」的取值差异（只比两侧都存在的字段；单侧字段由 fieldDiff 覆盖）。
+// 为什么需要：副本可能字段集合相同、但**取值不同** —— 最典型的是 status
+// （一份 active、一份 closed）以及被单独点过「关闭/完成」后留下的 closed_at / completed_at。
+// 删掉错的那一份会让订单状态**回退**（已关闭的变回进行中），所以必须把冲突报出来给人判断。
+function valueDiffOf(keepRaw, otherRaw) {
+  const fields = {}
+  for (const k of Object.keys(keepRaw)) if (k !== '_id') fields[k] = true
+  for (const k of Object.keys(otherRaw)) if (k !== '_id') fields[k] = true
+  const out = []
+  for (const k of Object.keys(fields)) {
+    const hasKeep = Object.prototype.hasOwnProperty.call(keepRaw, k)
+    const hasOther = Object.prototype.hasOwnProperty.call(otherRaw, k)
+    if (!hasKeep || !hasOther) continue      // 单侧字段交给 fieldDiff，避免重复报告
+    if (JSON.stringify(keepRaw[k]) !== JSON.stringify(otherRaw[k])) {
+      out.push({ field: k, keep: keepRaw[k], removed: otherRaw[k] })
+    }
+  }
+  return out
 }
 
 async function sumApprovedByProcess(orderNo) {
@@ -236,7 +257,25 @@ async function handle(event) {
       success: true,
       scannedOrders: allOrders.length,
       duplicateGroups: groups.length,
-      groups: groups
+      // keys / raw 是合并比对用的内部字段，对外剥掉，保持返回结构稳定可读
+      groups: groups.map(function (g) {
+        return {
+          orderNo: g.orderNo,
+          copies: g.copies,
+          submissions: g.submissions,
+          docs: g.docs.map(function (d) {
+            return {
+              id: d.id,
+              created_at: d.created_at,
+              total_qty: d.total_qty,
+              done_by_process: d.done_by_process,
+              refs: d.refs
+            }
+          }),
+          recommendKeep: g.recommendKeep,
+          recommendDelete: g.recommendDelete
+        }
+      })
     }
   }
 
@@ -246,29 +285,54 @@ async function handle(event) {
   //        因此既不会丢进度，也不会留下悬空的 order_id。
   //   { action:'mergeDuplicateOrders' }                                 干跑，只看计划
   //   { action:'mergeDuplicateOrders', confirm:'DELETE_DUPLICATE_ORDERS' } 真正删除
+  //   { action:'mergeDuplicateOrders', keep:{'订单号':'文档_id'} }        人工指定保留哪一份
+  //       （默认按「被报工引用最多 → _id 升序」自动选；副本间取值冲突时用它定夺）
   if (action === 'mergeDuplicateOrders') {
     if (user.role !== 'super_admin') throw new Error('仅超级管理员可清理重复订单')
     const CONFIRM = 'DELETE_DUPLICATE_ORDERS'
     const reallyDelete = event.confirm === CONFIRM
+    const keepMap = (event.keep && typeof event.keep === 'object' && !Array.isArray(event.keep)) ? event.keep : {}
     const allOrders = await readAllOrders()
     const groups = await groupDuplicates(allOrders)
+    // keepMap 里出现不存在的订单号 → 直接报错，避免拼错单号后"以为生效了"
+    for (const no of Object.keys(keepMap)) {
+      if (!groups.some(function (g) { return g.orderNo === no })) {
+        throw new Error('keep 里的订单号「' + no + '」不在重复清单中，请先用 findDuplicateOrders 核对')
+      }
+    }
     const planned = groups.map(function (g) {
       const find = function (id) { return g.docs.filter(function (d) { return d.id === id })[0] || {} }
-      const keepKeys = find(g.recommendKeep).keys || []
-      // 逐份比对字段集合：只有一侧存在的字段会被列出来。若不为空，说明这份副本
-      // 持有保留份没有的字段（反之亦然），删除会连带丢失这些取值，需要人先核对。
+      // 保留份：默认按规则自动选；传了 keep 则按人工指定（必须属于本组）
+      let keepId = g.recommendKeep
+      if (keepMap[g.orderNo]) {
+        if (!g.docs.some(function (d) { return d.id === keepMap[g.orderNo] })) {
+          throw new Error('keep 指定的文档不属于订单「' + g.orderNo + '」：' + keepMap[g.orderNo])
+        }
+        keepId = keepMap[g.orderNo]
+      }
+      const removeIds = g.docs.filter(function (d) { return d.id !== keepId }).map(function (d) { return d.id })
+      const keepKeys = find(keepId).keys || []
+      const keepRaw = find(keepId).raw || {}
       const fieldDiff = []
-      for (const id of g.recommendDelete) {
-        const keys = find(id).keys || []
+      const valueDiff = []
+      for (const id of removeIds) {
+        const d = find(id)
+        // ① 字段集合差异：只有一侧存在的字段 —— 删除会连这些字段的取值一起丢掉
+        const keys = d.keys || []
         const onlyInRemoved = keys.filter(function (k) { return keepKeys.indexOf(k) === -1 })
         const onlyInKeep = keepKeys.filter(function (k) { return keys.indexOf(k) === -1 })
         if (onlyInRemoved.length || onlyInKeep.length) {
           fieldDiff.push({ id: id, onlyInRemoved: onlyInRemoved, onlyInKeep: onlyInKeep })
         }
+        // ② 取值差异：同名字段但取值不同 —— 如 status 一份 active 一份 closed，
+        //    删错那一份会让订单状态回退
+        const vd = valueDiffOf(keepRaw, d.raw || {})
+        if (vd.length) valueDiff.push({ id: id, fields: vd })
       }
-      return { orderNo: g.orderNo, keep: g.recommendKeep, remove: g.recommendDelete, fieldDiff: fieldDiff }
+      return { orderNo: g.orderNo, keep: keepId, remove: removeIds, fieldDiff: fieldDiff, valueDiff: valueDiff }
     })
     const risky = planned.filter(function (p) { return p.fieldDiff.length > 0 })
+    const conflicted = planned.filter(function (p) { return p.valueDiff.length > 0 })
     const removed = []
     const repointed = []
     if (reallyDelete) {
@@ -295,10 +359,14 @@ async function handle(event) {
       removed: removed,
       repointed: repointed,
       hasFieldDiff: risky.length > 0,
+      hasValueDiff: conflicted.length > 0,
       hint: reallyDelete
-        ? (risky.length ? '已清理完成；但有副本字段集合不一致，请核对 planned[].fieldDiff 是否丢了取值' : '已清理完成')
-        : (risky.length
-          ? '⚠️ 有副本字段集合不一致（见 planned[].fieldDiff），删除会丢掉 onlyInRemoved 里的字段取值，请先核对'
+        ? ((risky.length || conflicted.length)
+          ? '已清理完成；但副本间本就有字段/取值差异，请按 planned[].fieldDiff / valueDiff 复核是否有状态被回退'
+          : '已清理完成')
+        : ((risky.length || conflicted.length)
+          ? '⚠️ 副本间不一致：fieldDiff=会丢掉的字段，valueDiff=同名字段的取值冲突（典型是 status）。'
+            + '请先核对，必要时用 keep:{"订单号":"要保留的文档_id"} 指定保留份后重新干跑'
           : '未做任何改动；确认计划无误后传 confirm:\'' + CONFIRM + '\' 再执行')
     }
   }
