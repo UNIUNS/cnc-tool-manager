@@ -211,6 +211,7 @@ const CF = path.join(__dirname, '..', 'src', 'cloud-functions')
 const workerFn = require(path.join(CF, 'worker_submission', 'index.js'))
 const orderAdminFn = require(path.join(CF, 'order_admin', 'index.js'))
 const orderProgressFn = require(path.join(CF, 'order_progress', 'index.js'))
+const toolClaimAdminFn = require(path.join(CF, 'tool_claim_admin', 'index.js'))
 
 // ---------------------------------------------------------------------------
 // 3. 测试脚手架
@@ -523,6 +524,46 @@ async function main() {
   r = await submit(10)
   check('所有副本都已关闭时，提示「非进行中」而不是「订单不存在」',
     r.success === false && /非进行中/.test(r.error || ''), JSON.stringify(r))
+
+  // --- 场景 17：saveTool 编辑不覆盖库存、新增校验库存 ---
+  console.log('\n[场景 17] saveTool：编辑不覆盖库存 / 新增校验库存（回归固定）')
+  seed()
+  currentOpenid = ADMIN
+  const toolDoc = {
+    _id: 't1', code: 'T001', name: '硬质合金铣刀', spec: 'D10', stock: 7,
+    safe_stock: 2, unit: '把', location: 'A1-01', status: 'active', claim_types: ['claim']
+  }
+  col('tools')['t1'] = toolDoc
+  // 1) 编辑：不传 stock，应成功且原库存 7 不变
+  r = await toolClaimAdminFn.main({
+    action: 'saveTool', toolId: 't1',
+    tool: { code: 'T001', name: '硬质合金铣刀', spec: 'D10x75', safe_stock: 3, unit: '把', location: 'A1-02', claim_types: ['claim'] }
+  })
+  check('编辑不传 stock 保存成功', r.success === true, JSON.stringify(r))
+  check('编辑后原库存不变（仍为 7）', col('tools')['t1'].stock === 7, 'stock=' + col('tools')['t1'].stock)
+  check('编辑后安全库存已更新（3）', col('tools')['t1'].safe_stock === 3, 'safe_stock=' + col('tools')['t1'].safe_stock)
+  check('编辑后状态仍为 active（不覆盖 status）', col('tools')['t1'].status === 'active', 'status=' + col('tools')['t1'].status)
+  // 2) 新增：不传 stock → 明确报「库存数量无效」
+  r = await toolClaimAdminFn.main({
+    action: 'saveTool',
+    tool: { code: 'T002', name: '钻头', spec: 'D5', safe_stock: 1, unit: '支', location: 'B1', claim_types: ['claim'] }
+  })
+  check('新增不传 stock → 报「库存数量无效」', r.success === false && /库存数量无效/.test(r.error || ''), JSON.stringify(r))
+  // 3) 新增：传非法 stock（负数）→ 同样报「库存数量无效」
+  r = await toolClaimAdminFn.main({
+    action: 'saveTool',
+    tool: { code: 'T002', name: '钻头', spec: 'D5', stock: -3, safe_stock: 1, unit: '支', location: 'B1', claim_types: ['claim'] }
+  })
+  check('新增传非法 stock（负数）→ 报「库存数量无效」', r.success === false && /库存数量无效/.test(r.error || ''), JSON.stringify(r))
+  // 4) 新增：传合法 stock → 成功并写入初始库存/状态
+  r = await toolClaimAdminFn.main({
+    action: 'saveTool',
+    tool: { code: 'T002', name: '钻头', spec: 'D5', stock: 10, safe_stock: 1, unit: '支', location: 'B1', claim_types: ['claim'] }
+  })
+  const newTool = Object.keys(col('tools')).map(function (k) { return col('tools')[k] }).filter(function (x) { return x.code === 'T002' })[0]
+  check('新增传合法 stock → 成功', r.success === true, JSON.stringify(r))
+  check('新增后初始库存 = 10', newTool && newTool.stock === 10, 'stock=' + (newTool && newTool.stock))
+  check('新增后初始状态 = active', newTool && newTool.status === 'active', 'status=' + (newTool && newTool.status))
 
   console.log('\n=======================================')
   console.log('通过 ' + pass + ' 项，失败 ' + failures.length + ' 项')
