@@ -58,7 +58,11 @@ async function handle(event) {
     return { success: true, needProcesses: true, totalQty: order.total_qty || 0 }
   }
 
-  const sums = await sumApprovedByProcess(order.order_no)
+  // 批次 2-b：优先读订单上的累计字段（一次读够），老订单回退到分页扫描
+  const dp = order.done_by_process
+  const sums = (dp && typeof dp === 'object' && !Array.isArray(dp))
+    ? dp
+    : await sumApprovedByProcess(order.order_no)
   const pendingRes = await db.collection('worker_submissions')
     .where({ order_no: order.order_no, status: 'pending' }).count()
 

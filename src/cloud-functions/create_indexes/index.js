@@ -34,6 +34,8 @@ async function handle() {
   await createIndex('worker_submissions', 'idx_openid_created', ['_openid', 'created_at'])
   await createIndex('worker_submissions', 'idx_openid_date', ['_openid', 'submit_date'])
   await createIndex('worker_submissions', 'idx_submit_date', ['submit_date'])
+  // 批次 2-b：按订单号 + 状态统计已通过合格数（进度回退扫描 / 进度重建要按这个顺序翻页）
+  await createIndex('worker_submissions', 'idx_order_status', ['order_no', 'status'])
   await createIndex('leaves', 'idx_openid_created', ['_openid', 'created_at'])
   await createIndex('leaves', 'idx_status_created', ['status', 'created_at'])
   await createIndex('tool_claims', 'idx_openid_created', ['_openid', 'createdAt'])

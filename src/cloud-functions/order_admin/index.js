@@ -1,6 +1,7 @@
 const cloud = require('wx-server-sdk')
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV })
 const db = cloud.database()
+const _ = db.command
 
 // 权限判断：super_admin 全模块；admin 按 modules 字段；worker 无权限
 function canModule(user, mod) {
@@ -42,6 +43,52 @@ async function sumApprovedGood(orderNo) {
   throw new Error('该订单的报工记录超过 ' + (SUM_PAGE_SIZE * SUM_MAX_PAGES) + ' 条，无法一次核对，请联系管理员')
 }
 
+// ★ 进度重建（批次 2-b）：按报工记录重新计算订单的 done_by_process 累计字段。
+// 用途有两个：① 上线时给存量订单补字段（一次性迁移）；② 日后发现进度对不上时修复
+// （例如管理员直接在云开发控制台删改过报工记录，累计字段就会与实际记录不一致）。
+// 累计字段是派生的，随时可以从报工记录重算，因此这里以报工记录为唯一真相。
+function splitProcess(process) {
+  return String(process || '').split('+').map(function (s) { return s.trim() }).filter(Boolean)
+}
+
+async function sumApprovedByProcess(orderNo) {
+  const sums = {}
+  for (let page = 0; page < SUM_MAX_PAGES; page++) {
+    const res = await db.collection('worker_submissions')
+      .where({ order_no: orderNo, status: 'approved' })
+      .orderBy('_id', 'asc')
+      .skip(page * SUM_PAGE_SIZE)
+      .limit(SUM_PAGE_SIZE)
+      .get()
+    const rows = res.data || []
+    for (const r of rows) {
+      for (const p of splitProcess(r.process)) sums[p] = (sums[p] || 0) + (r.good_qty || 0)
+    }
+    if (rows.length < SUM_PAGE_SIZE) return sums
+  }
+  throw new Error('该订单的报工记录超过 ' + (SUM_PAGE_SIZE * SUM_MAX_PAGES) + ' 条，无法一次核对，请联系管理员')
+}
+
+// 比较两个工序累计对象是否等价（用于判断是否需要写回，避免无意义写入）
+function sameSums(a, b) {
+  const clean = function (o) {
+    const out = {}
+    Object.keys(o || {}).forEach(function (k) {
+      const v = Number(o[k]) || 0
+      if (v !== 0) out[k] = v
+    })
+    return out
+  }
+  const ka = Object.keys(clean(a)).sort()
+  const kb = Object.keys(clean(b)).sort()
+  if (ka.length !== kb.length) return false
+  for (let i = 0; i < ka.length; i++) {
+    if (ka[i] !== kb[i]) return false
+    if (clean(a)[ka[i]] !== clean(b)[kb[i]]) return false
+  }
+  return true
+}
+
 // 统一错误协议：所有异常转成 { success:false, error } 返回，前端只读 error 字段。
 // 与 qr_code / worker_submission / tool_claim 等函数的写法保持一致。
 exports.main = async (event) => {
@@ -80,6 +127,50 @@ async function handle(event) {
     }
     return { success: true, count: ids.length }
   }
+
+  // 进度重建（批次 2-b）：从报工记录重算 done_by_process。
+  //   { action:'rebuildProgress', id:'<订单id>' }        重建单个订单（订单管理员即可）
+  //   { action:'rebuildProgress', all:true }             重建全部订单（仅超级管理员）
+  //   { action:'rebuildProgress', dryRun:true }          只比对不写入（可与上两者组合）
+  if (action === 'rebuildProgress') {
+    const dryRun = !!event.dryRun
+    let orders = []
+    if (id) {
+      const r = await db.collection('orders').doc(id).get()
+      if (!r.data) throw new Error('订单不存在')
+      orders = [r.data]
+    } else {
+      if (!event.all) throw new Error('请指定订单ID，或传 all:true 重建全部订单')
+      if (user.role !== 'super_admin') throw new Error('批量重建全部订单仅超级管理员可操作')
+      for (let page = 0; page < 100; page++) {
+        const r = await db.collection('orders').orderBy('_id', 'asc').skip(page * 100).limit(100).get()
+        const rows = r.data || []
+        for (const o of rows) orders.push(o)
+        if (rows.length < 100) break
+      }
+    }
+
+    const changedDetail = []
+    for (const o of orders) {
+      const after = await sumApprovedByProcess(o.order_no)
+      const before = o.done_by_process || {}
+      if (sameSums(before, after)) continue
+      changedDetail.push({ orderNo: o.order_no, before: before, after: after })
+      if (!dryRun) {
+        await db.collection('orders').doc(o._id).update({
+          data: { done_by_process: after, progress_rebuilt_at: db.serverDate() }
+        })
+      }
+    }
+    return {
+      success: true,
+      dryRun: dryRun,
+      scanned: orders.length,
+      changed: changedDetail.length,
+      detail: changedDetail.slice(0, 50)
+    }
+  }
+
   if (!id) throw new Error('缺少订单ID')
 
   // 修改单个订单信息（订单号 order_no 锁死不可改；留痕 updated_by/updated_at）

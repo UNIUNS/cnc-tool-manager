@@ -69,6 +69,51 @@ async function sumApprovedByProcess(orderNo) {
   throw new Error('该订单的报工记录超过 ' + (SUM_PAGE_SIZE * SUM_MAX_PAGES) + ' 条，无法一次核对，请联系管理员')
 }
 
+// 读取订单各工序「已审核通过」的累计合格数（批次 2-b 起）。
+// 优先读订单上的累计字段 done_by_process（一次读就够，不再全量扫描）；
+// 若该订单还没有这个字段（升级前的老订单），回退到分页扫描，并**尽力**补写字段完成一次性懒迁移。
+// 补写用条件更新（仅当字段仍不存在时写入），不会覆盖别处刚累加的新值；补写失败也不影响本次校验。
+async function readDoneByProcess(order) {
+  const dp = order.done_by_process
+  if (dp && typeof dp === 'object' && !Array.isArray(dp)) return dp
+  const sums = await sumApprovedByProcess(order.order_no)
+  try {
+    await db.collection('orders')
+      .where({ _id: order._id, done_by_process: _.exists(false) })
+      .update({ data: { done_by_process: sums } })
+  } catch (e) {
+    console.warn('补写 done_by_process 失败', order.order_no, e.message || e)
+  }
+  return sums
+}
+
+// 订单进度累计（CAS，条件更新）：一条语句同时完成「校验 + 累加」，天然原子。
+// 只有「累加后不超过需求」才会真正更新，因此两个管理员并发审批不同记录时，
+// 不可能把某个工序的累计数推过需求（P0-1 / P0-3b）。
+// 多工序（"正面+反面"）逐工序累加，任一步失败则回滚本次已累加的工序，避免半更新。
+async function incOrderProgress(orderId, parts, good, total) {
+  if (!good || !parts || parts.length === 0) return
+  const limit = total - good          // 累加后不得超过需求
+  const applied = []
+  for (const p of parts) {
+    const key = 'done_by_process.' + p
+    // 首次累加该工序时先把字段建出来（幂等：字段已存在则不匹配，不会覆盖已有进度）
+    await db.collection('orders')
+      .where({ _id: orderId, [key]: _.exists(false) })
+      .update({ data: { [key]: 0 } })
+    const res = await db.collection('orders')
+      .where({ _id: orderId, [key]: _.lte(limit) })
+      .update({ data: { [key]: _.inc(good) } })
+    if (!res.stats || res.stats.updated === 0) {
+      for (const q of applied) {
+        await db.collection('orders').doc(orderId).update({ data: { ['done_by_process.' + q]: _.inc(-good) } })
+      }
+      throw new Error('通过后工序「' + p + '」将超出需求（' + total + '），请先核实是否重复提交')
+    }
+    applied.push(p)
+  }
+}
+
 exports.main = async (event) => {
   try {
     return await handle(event)
@@ -153,23 +198,38 @@ async function handle(event) {
     const order = orderRes.data[0]
     if (!order) throw new Error('订单不存在')
     const total = order.total_qty || 0
+    const parts = splitProcess(rec.process)
+    const good = rec.good_qty || 0
 
     // 已通过合格数（不含本记录：本记录此时仍是 pending）
-    const sums = await sumApprovedByProcess(rec.order_no)
+    const sums = await readDoneByProcess(order)
 
-    // 防超额：通过后该工序累计合格数不得超过需求
-    for (const p of splitProcess(rec.process)) {
-      const done = (sums[p] || 0) + (rec.good_qty || 0)
+    // 预检：先给出精确的超额提示（真正的不变量由后面的条件更新保证）
+    for (const p of parts) {
+      const done = (sums[p] || 0) + good
       if (done > total) throw new Error('通过后工序「' + p + '」将超出需求（' + done + '/' + total + '），请先核实是否重复提交')
     }
 
-    await db.collection('worker_submissions').doc(submissionId).update({
-      data: {
-        status: 'approved',
-        approver: (admin.name || admin.nickName) || '管理员',
-        approved_at: db.serverDate()
-      }
-    })
+    // 抢占式审批：只有记录仍是 pending 才能改成 approved。
+    // 防同一记录被重复审批（并发点两次 / 两个管理员同时点），也防重复计入订单进度。
+    const approver = (admin.name || admin.nickName) || '管理员'
+    const claim = await db.collection('worker_submissions')
+      .where({ _id: submissionId, status: 'pending' })
+      .update({ data: { status: 'approved', approver: approver, approved_at: db.serverDate() } })
+    if (!claim.stats || claim.stats.updated === 0) {
+      const again = await db.collection('worker_submissions').doc(submissionId).get()
+      if (again.data && again.data.status === 'approved') return { success: true, already: true }
+      throw new Error('该记录不是待审核状态（可能已被撤回或删除）')
+    }
+
+    // 订单进度累计：条件更新，保证累加后不超需求；失败则把记录退回 pending，避免"已通过但没计入进度"
+    try {
+      await incOrderProgress(order._id, parts, good, total)
+    } catch (e) {
+      await db.collection('worker_submissions').doc(submissionId)
+        .update({ data: { status: 'pending', approver: _.remove(), approved_at: _.remove() } })
+      throw e
+    }
 
     // 通知员工审核结果（订阅消息：静默降级）
     try {
@@ -231,7 +291,8 @@ async function handle(event) {
   }
 
   // 进度校验：已审核通过数量 + 本次 <= 需求；该工序已完成则拦截
-  const sums = await sumApprovedByProcess(order.order_no)
+  // 已通过数量优先读订单累计字段（批次 2-b），老订单自动回退到分页扫描
+  const sums = await readDoneByProcess(order)
   for (const part of parts) {
     const done = sums[part] || 0
     if (done >= order.total_qty) throw new Error('工序「' + part + '」已完成（' + done + '/' + order.total_qty + '），无需再提交')
