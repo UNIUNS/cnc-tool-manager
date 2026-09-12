@@ -7,6 +7,7 @@
 
 module.exports = {
   "plantName": "(示例) CNC 加工厂",
+  "cloudEnv": "cloud-YOUR-ENV-ID",
   "miniState": "formal",
   "processes": [
     "正面",

@@ -1,7 +1,8 @@
 App({
   globalData: { userInfo: null, role: null, openid: '', previewRole: '', pendingScene: '' },
   onLaunch() {
-    wx.cloud.init({ env: 'cloud1-d8g4xydivc4a7b8b6', traceUser: true })
+    // 云环境 ID 来自厂别配置（src/shared/config.js → src/miniprogram/config.js），换环境只改配置
+    wx.cloud.init({ env: require('./config').cloudEnv, traceUser: true })
     // 小程序码 scene（未发布正式版时 page 无法自定义，扫码默认进首页，这里捕获 scene 交给首页跳转）
     try {
       const launch = wx.getLaunchOptionsSync()
