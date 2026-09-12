@@ -2,7 +2,8 @@ const app = getApp()
 const { canModule } = require('../../utils/permission')
 const { errTitle } = require('../../utils/err')
 const PAGE_SIZE = 20
-const PRESET_PROCESSES = ['正面', '反面', '侧面']
+// 工序预设来自厂别配置（母本 src/shared/config.js → src/miniprogram/config.js）
+const PRESET_PROCESSES = require('../../config').processes
 
 // 转义搜索关键字中的正则特殊字符，避免查询报错或注入
 function escapeRegExp(s) {

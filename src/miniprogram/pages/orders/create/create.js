@@ -1,5 +1,6 @@
 const app = getApp()
-const PRESET_PROCESSES = ['正面', '反面', '侧面']
+// 工序预设来自厂别配置（母本 src/shared/config.js → src/miniprogram/config.js）
+const PRESET_PROCESSES = require('../../../config').processes
 
 Page({
   data: {

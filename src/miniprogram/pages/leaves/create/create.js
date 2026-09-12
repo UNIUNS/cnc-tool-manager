@@ -1,10 +1,12 @@
 const app = getApp()
 const { TEMPLATE_RESULT_NOTICE, requestSubscribe } = require('../../../utils/subscribe')
 const { errTitle } = require('../../../utils/err')
+// 请假类型来自厂别配置（母本 src/shared/config.js → src/miniprogram/config.js）
+const leaveTypes = require('../../../config').leaveTypes
 
 Page({
   data: {
-    leaveTypes: ['事假', '病假', '年假', '调休', '其他'],
+    leaveTypes: leaveTypes,
     selectedType: '',
     startDate: '',
     endDate: '',

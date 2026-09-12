@@ -1,4 +1,6 @@
 <view class="page">
+  <!-- 班次文案来自厂别配置（src/miniprogram/config.wxs） -->
+  <wxs src="../../../config.wxs" module="cfg" />
   <view class="view" wx:if="{{noPermission}}" style="text-align:center;padding:60px 20px;">
     <text style="font-size:48px;display:block;margin-bottom:16px;">🔒</text>
     <text style="font-size:16px;color:#888;">无访问权限</text>
@@ -19,7 +21,7 @@
           <text class="tag tag-orange">待审核</text>
         </view>
         <view class="card-row"><text class="card-sub">员工: {{item.worker_name}} | 工序: {{item.process}}</text></view>
-<view class="card-row"><text class="card-sub">机台: {{item.machine_no}} | 班次: {{item.shift === 'night' ? '夜班' : '白班'}} | {{item.submit_date}}</text></view>
+<view class="card-row"><text class="card-sub">机台: {{item.machine_no}} | 班次: {{cfg.shiftLabel(item.shift)}} | {{item.submit_date}}</text></view>
         <view class="card-row"><text class="card-sub">完成: {{item.total_qty}}件 | 报废: {{item.scrap_qty}}件 | 合格: {{item.good_qty}}件</text></view>
         <view class="card-row"><text class="card-sub">工时: {{item.work_hours}}h</text></view>
         <view class="card-row" wx:if="{{item.remark}}"><text class="card-sub" style="color:#e65100;">备注: {{item.remark}}</text></view>

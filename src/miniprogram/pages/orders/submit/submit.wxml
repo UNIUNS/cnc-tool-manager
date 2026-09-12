@@ -41,8 +41,10 @@
     <view class='form-item'>
       <text class='label'>班次</text>
       <view class='shift-group'>
-        <view class="shift-option {{shift === 'day' ? 'shift-active' : ''}}" bindtap='onShiftChange' data-shift='day'>白班</view>
-        <view class="shift-option {{shift === 'night' ? 'shift-active' : ''}}" bindtap='onShiftChange' data-shift='night'>夜班</view>
+        <!-- 班次选项来自厂别配置（src/shared/config.js → config.js） -->
+        <view wx:for="{{shifts}}" wx:key="key"
+              class="shift-option {{shift === item.key ? 'shift-active' : ''}}"
+              bindtap='onShiftChange' data-shift='{{item.key}}'>{{item.label}}</view>
       </view>
     </view>
 

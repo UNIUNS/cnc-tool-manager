@@ -1,5 +1,7 @@
 const app = getApp()
-const MACHINES = ['M01','M02','M03','M04','M05','M06','M07','M08','M09','M10']
+// 机台表 / 班次表来自厂别配置（母本 src/shared/config.js，同步生成 src/miniprogram/config.js）
+const config = require('../../../config')
+const MACHINES = config.machines
 const { TEMPLATE_RESULT_NOTICE, requestSubscribe } = require('../../../utils/subscribe')
 const { errTitle } = require('../../../utils/err')
 
@@ -8,6 +10,8 @@ Page({
     orderList: [], selectedOrder: {},
     processOptions: [], selectedProcess: '', selectedProcessText: '', needProcess: false,
     machineList: MACHINES, selectedMachine: '',
+    // 班次选项同样来自配置：加一个中班只需改 src/shared/config.js
+    shifts: config.shifts,
     totalQty: '', scrapQty: '', workHours: '', shift: 'day',
     photos: [], remark: '', submitting: false
   },
