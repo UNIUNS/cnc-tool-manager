@@ -44,6 +44,31 @@ function splitProcess(process) {
   return String(process || '').split('+').map(s => s.trim()).filter(Boolean)
 }
 
+// 统计订单各工序「已审核通过」的合格数合计（提交校验与审批校验共用）。
+// 注意：不能再用 limit(1000) 一次拉取——报工记录超过 1000 条后会静默少算，
+// 使「已做数量」偏小，**超额报工和超额审批都会被放行**（P0-3）。
+// 改为分页累加，超出安全上限时**明确报错**而非静默截断。
+const SUM_PAGE_SIZE = 100
+const SUM_MAX_PAGES = 20   // 单页 100 条 → 最多核对 2000 条
+
+async function sumApprovedByProcess(orderNo) {
+  const sums = {}
+  for (let page = 0; page < SUM_MAX_PAGES; page++) {
+    const res = await db.collection('worker_submissions')
+      .where({ order_no: orderNo, status: 'approved' })
+      .orderBy('_id', 'asc')      // 固定顺序，避免翻页时漏读/重读
+      .skip(page * SUM_PAGE_SIZE)
+      .limit(SUM_PAGE_SIZE)
+      .get()
+    const rows = res.data || []
+    for (const r of rows) {
+      for (const p of splitProcess(r.process)) sums[p] = (sums[p] || 0) + (r.good_qty || 0)
+    }
+    if (rows.length < SUM_PAGE_SIZE) return sums
+  }
+  throw new Error('该订单的报工记录超过 ' + (SUM_PAGE_SIZE * SUM_MAX_PAGES) + ' 条，无法一次核对，请联系管理员')
+}
+
 exports.main = async (event) => {
   try {
     return await handle(event)
@@ -129,12 +154,8 @@ async function handle(event) {
     if (!order) throw new Error('订单不存在')
     const total = order.total_qty || 0
 
-    // 已通过合格数（不含本记录）
-    const approvedRes = await db.collection('worker_submissions').where({ order_no: rec.order_no, status: 'approved' }).limit(1000).get()
-    const sums = {}
-    for (const r of approvedRes.data) {
-      for (const p of splitProcess(r.process)) sums[p] = (sums[p] || 0) + (r.good_qty || 0)
-    }
+    // 已通过合格数（不含本记录：本记录此时仍是 pending）
+    const sums = await sumApprovedByProcess(rec.order_no)
 
     // 防超额：通过后该工序累计合格数不得超过需求
     for (const p of splitProcess(rec.process)) {
@@ -210,13 +231,7 @@ async function handle(event) {
   }
 
   // 进度校验：已审核通过数量 + 本次 <= 需求；该工序已完成则拦截
-  const approvedRes = await db.collection('worker_submissions').where({ order_no: order.order_no, status: 'approved' }).limit(1000).get()
-  const sums = {}
-  for (const rec of approvedRes.data) {
-    for (const p of splitProcess(rec.process)) {
-      sums[p] = (sums[p] || 0) + (rec.good_qty || 0)
-    }
-  }
+  const sums = await sumApprovedByProcess(order.order_no)
   for (const part of parts) {
     const done = sums[part] || 0
     if (done >= order.total_qty) throw new Error('工序「' + part + '」已完成（' + done + '/' + order.total_qty + '），无需再提交')
