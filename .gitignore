@@ -34,3 +34,24 @@ _tmp_*
 # ---------- 构建产物 ----------
 dist/
 build/
+
+# ---------- 发布前排除：内部/临时物（不删除本地文件，公开副本时自动排除） ----------
+# 历史导出、备份、测试清单 —— 属内部产物，不应进公开仓库
+outputs/
+backups/
+exports/
+*.jsonl
+
+# 内部文档与销售材料（含作者/公司/联系方式/修订记录，docx 无法可靠脱敏）
+docs/sales/
+docs/*.docx
+docs/工作日报*.docx
+docs/优化交接日志.md
+docs/小程序项目交接说明.md
+docs/优化方案-*.md
+docs/优化实施框架.md
+docs/*-加固重构总结.md
+
+# 测试种子数据（含通用零件名，无敏感信息，但属运行数据备份，公开无益）
+src/database/test-data-*.json
+src/database/test-data-*.jsonl

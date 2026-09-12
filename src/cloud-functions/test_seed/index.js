@@ -1,3 +1,7 @@
+// ⚠️⚠️⚠️ 测试数据写入工具 —— 禁止部署到生产环境 ⚠️⚠️⚠️
+// 本函数会向 worker_submissions / tool_claims / instrument_records 批量写入
+// 伪造的测试记录，一旦在生产环境被调用会污染真实业务数据。
+// 仅用于本地/测试环境造数联调；生产部署清单中必须排除本函数。
 const cloud = require('wx-server-sdk')
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV })
 const db = cloud.database()
