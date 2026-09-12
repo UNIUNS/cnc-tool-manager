@@ -30,6 +30,8 @@ async function handle() {
   await createIndex('tools', 'idx_status', ['status'])
   await createIndex('orders', 'idx_status', ['status'])
   await createIndex('orders', 'idx_status_created', ['status', 'created_at'])
+  // 批次 2-c：按订单号定位订单（import_orders 查重、worker_submission 提交/审批定位、重复订单排查）
+  await createIndex('orders', 'idx_order_no', ['order_no'])
   await createIndex('worker_submissions', 'idx_status_openid', ['status', '_openid'])
   await createIndex('worker_submissions', 'idx_openid_created', ['_openid', 'created_at'])
   await createIndex('worker_submissions', 'idx_openid_date', ['_openid', 'submit_date'])
