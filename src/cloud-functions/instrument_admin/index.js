@@ -65,14 +65,24 @@ async function handle(event) {
     // 白名单：只有 pending 可被审批，防止异常状态记录被误审批
     if (rec.status !== 'pending') throw new Error('该申请当前状态异常，无法审批')
 
-    const instRes = await db.collection('instruments').doc(rec.instrumentId).get()
-    const inst = instRes.data
-    if (!inst) throw new Error('仪器不存在')
-    if (inst.status !== 'in') throw new Error('该仪器当前不可借出')
-
-    await db.collection('instruments').doc(rec.instrumentId).update({
+    // 仪器占用合并成**一次条件更新（CAS）**：只有当前为「在库」才能改成「借出」。
+    // 不能「先读判断、再改」——两个管理员同时审批两条**不同**申请会双双通过，
+    // 造成**同一台仪器被重复借出**（P0-1）。
+    const take = await db.collection('instruments').where({
+      _id: rec.instrumentId,
+      status: 'in'
+    }).update({
       data: { status: 'out' }
     })
+    // 只在明确知道没有文档被更新（updated === 0）时才判定失败；
+    // 返回值结构异常时退化为旧行为（无保护但不破坏功能）。
+    const taken = (take && take.stats && typeof take.stats.updated === 'number') ? take.stats.updated : null
+    if (taken === 0) {
+      const instRes = await db.collection('instruments').doc(rec.instrumentId).get()
+      const inst = instRes.data
+      if (!inst) throw new Error('仪器不存在')
+      throw new Error('该仪器当前不可借出（可能刚被其他管理员借出，请刷新后重试）')
+    }
     await db.collection('instrument_records').doc(recordId).update({
       data: {
         status: 'approved',
@@ -142,20 +152,35 @@ async function handle(event) {
       throw new Error('该记录不处于待归还状态')
     }
 
-    const instRes = await db.collection('instruments').doc(rec.instrumentId).get()
-    const inst = instRes.data
-    if (!inst) throw new Error('仪器不存在')
-
-    await db.collection('instruments').doc(rec.instrumentId).update({
-      data: { status: 'in' }
-    })
-    await db.collection('instrument_records').doc(recordId).update({
+    // 用条件更新**抢占**归还状态：只有仍处于 out / return_requested 才能改成 returned。
+    // 不能「先读判断、再改」——两次点击会同时通过上面的幂等检查，造成同一台仪器被重复回库（P0-1）。
+    const takeReturn = await db.collection('instrument_records').where({
+      _id: recordId,
+      status: 'approved',
+      returnStatus: db.command.in(['out', 'return_requested'])
+    }).update({
       data: {
         returnStatus: 'returned',
         returnDate: db.serverDate(),
         returnedAt: db.serverDate(),
         returnedBy: user.name || user.nickName || '管理员'
       }
+    })
+    const takenReturn = (takeReturn && takeReturn.stats && typeof takeReturn.stats.updated === 'number') ? takeReturn.stats.updated : null
+    if (takenReturn === 0) {
+      // 已被别人处理（正常幂等）或状态已变
+      const again = await db.collection('instrument_records').doc(recordId).get()
+      const rc = again.data
+      if (rc && rc.returnStatus === 'returned') return { success: true, already: true }
+      throw new Error('该记录不处于待归还状态')
+    }
+
+    const instRes = await db.collection('instruments').doc(rec.instrumentId).get()
+    const inst = instRes.data
+    if (!inst) throw new Error('仪器不存在')
+
+    await db.collection('instruments').doc(rec.instrumentId).update({
+      data: { status: 'in' }
     })
 
     // 通知员工归还已确认（订阅消息：静默降级）

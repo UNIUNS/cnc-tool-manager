@@ -65,17 +65,28 @@ async function handle(event) {
     // 白名单：只有 pending 可被审批，防止异常状态记录被误审批
     if (claim.status !== 'pending') throw new Error('该申领当前状态异常，无法审批')
 
-    // 检查库存是否充足
-    const toolRes = await db.collection('tools').doc(claim.toolId).get()
-    const tool = toolRes.data
-    if (!tool) throw new Error('刀具不存在')
-    if (tool.status !== 'active') throw new Error('刀具已停用')
-    if ((tool.stock || 0) < claim.quantity) throw new Error('库存不足，无法通过')
-
-    // 扣减库存
-    await db.collection('tools').doc(claim.toolId).update({
+    // 库存校验与扣减合并成**一次条件更新（CAS）**，不能拆成「先读判断、再扣减」：
+    // 两个管理员同时审批两条**不同**申请时，会双双通过库存检查，把库存扣成负数（P0-1）。
+    // 条件同时约束「刀具在用」与「库存足够」，两者任一不满足则匹配不到文档，updated = 0。
+    const deduct = await db.collection('tools').where({
+      _id: claim.toolId,
+      status: 'active',
+      stock: db.command.gte(claim.quantity)
+    }).update({
       data: { stock: db.command.inc(-claim.quantity) }
     })
+    // 只在**明确知道**没有文档被更新（updated === 0）时才判定失败。
+    // 不做 `!deduct.stats` 这种防御——万一返回值结构与预期不同，会把所有审批都误判为失败，
+    // 那比偶发的并发问题更糟。结构异常时退化为旧行为（无保护但不破坏功能）。
+    const deducted = (deduct && deduct.stats && typeof deduct.stats.updated === 'number') ? deduct.stats.updated : null
+    if (deducted === 0) {
+      // 再读一次区分原因，避免把「库存不足」和「刀具已停用」混成一句话
+      const toolRes = await db.collection('tools').doc(claim.toolId).get()
+      const tool = toolRes.data
+      if (!tool) throw new Error('刀具不存在')
+      if (tool.status !== 'active') throw new Error('刀具已停用')
+      throw new Error('库存不足，无法通过（当前 ' + (tool.stock || 0) + '，需 ' + claim.quantity + '，可能刚被其他管理员领走，请刷新后重试）')
+    }
     // 更新状态（借用记录标记已借出）
     const updateData = { status: 'approved', approvedAt: db.serverDate(), approver: user.name || user.nickName || '管理员' }
     if (claim.type === 'borrow') {
@@ -109,13 +120,27 @@ async function handle(event) {
       throw new Error('该记录不处于借出状态')
     }
 
-    // 回补库存
+    // 用条件更新**抢占**归还状态：只有仍处于 out / return_requested 才能改成 returned。
+    // 不能「先读判断、再改」——两次点击会同时通过上面的幂等检查，造成**库存双倍回补**（P0-1）。
+    // 顺序上先抢占再回补：宁可少回补（库存偏低，盘点可纠正），也不要多回补（库存虚高会直接导致超发）。
+    const takeReturn = await db.collection('tool_claims').where({
+      _id: claimId,
+      status: 'approved',
+      returnStatus: db.command.in(['out', 'return_requested'])
+    }).update({
+      data: { returnStatus: 'returned', returnedAt: db.serverDate(), returnedBy: user.name || user.nickName || '管理员' }
+    })
+    const taken = (takeReturn && takeReturn.stats && typeof takeReturn.stats.updated === 'number') ? takeReturn.stats.updated : null
+    if (taken === 0) {
+      // 已被别人处理（正常幂等）或状态已变
+      const again = await db.collection('tool_claims').doc(claimId).get()
+      const rc = again.data
+      if (rc && rc.returnStatus === 'returned') return { success: true, already: true }
+      throw new Error('该记录不处于借出状态')
+    }
+    // 回补库存（只有抢占成功的这一次会执行）
     await db.collection('tools').doc(claim.toolId).update({
       data: { stock: db.command.inc(claim.quantity) }
-    })
-    // 标记已归还
-    await db.collection('tool_claims').doc(claimId).update({
-      data: { returnStatus: 'returned', returnedAt: db.serverDate(), returnedBy: user.name || user.nickName || '管理员' }
     })
     return { success: true }
   }
