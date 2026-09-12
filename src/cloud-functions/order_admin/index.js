@@ -51,6 +51,57 @@ function splitProcess(process) {
   return String(process || '').split('+').map(function (s) { return s.trim() }).filter(Boolean)
 }
 
+// 分页读取全部订单（固定 _id 升序，避免翻页漏读/重读）
+async function readAllOrders() {
+  const all = []
+  for (let page = 0; page < SUM_MAX_PAGES; page++) {
+    const r = await db.collection('orders').orderBy('_id', 'asc').skip(page * SUM_PAGE_SIZE).limit(SUM_PAGE_SIZE).get()
+    const rows = r.data || []
+    for (const o of rows) all.push(o)
+    if (rows.length < SUM_PAGE_SIZE) return all
+  }
+  throw new Error('订单总数超过 ' + (SUM_PAGE_SIZE * SUM_MAX_PAGES) + ' 条，请分开核查')
+}
+
+// 找出 order_no 相同的多份订单文档，并给出「建议保留哪一份 / 删除哪些」。
+// 保留规则：被报工记录 order_id 引用最多的那一份；并列则取最早创建（_id 升序第一个）。
+async function groupDuplicates(allOrders) {
+  const byNo = {}
+  for (const o of allOrders) {
+    const k = String(o.order_no || '')
+    if (!byNo[k]) byNo[k] = []
+    byNo[k].push(o)
+  }
+  const groups = []
+  for (const no of Object.keys(byNo)) {
+    const list = byNo[no]
+    if (list.length < 2) continue
+    const docs = []
+    for (const o of list) {
+      const refs = await db.collection('worker_submissions').where({ order_id: o._id }).count()
+      docs.push({
+        id: o._id,
+        created_at: o.created_at || null,
+        total_qty: o.total_qty || 0,
+        done_by_process: o.done_by_process || {},
+        refs: refs.total || 0
+      })
+    }
+    const submissions = await db.collection('worker_submissions').where({ order_no: no }).count()
+    let keep = docs[0]
+    for (const d of docs) if (d.refs > keep.refs) keep = d
+    groups.push({
+      orderNo: no,
+      copies: list.length,
+      submissions: submissions.total || 0,
+      docs: docs,
+      recommendKeep: keep.id,
+      recommendDelete: docs.filter(function (d) { return d.id !== keep.id }).map(function (d) { return d.id })
+    })
+  }
+  return groups
+}
+
 async function sumApprovedByProcess(orderNo) {
   const sums = {}
   for (let page = 0; page < SUM_MAX_PAGES; page++) {
@@ -168,6 +219,55 @@ async function handle(event) {
       scanned: orders.length,
       changed: changedDetail.length,
       detail: changedDetail.slice(0, 50)
+    }
+  }
+
+  // 重复订单排查（只读）：order_no 本应是唯一键（import_orders 有查重），
+  // 但通过控制台/脚本直接写入可能留下同号多份文档。这里只体检、不改数据。
+  //   { action:'findDuplicateOrders' }   仅超级管理员
+  if (action === 'findDuplicateOrders') {
+    if (user.role !== 'super_admin') throw new Error('仅超级管理员可查看重复订单')
+    const allOrders = await readAllOrders()
+    const groups = await groupDuplicates(allOrders)
+    return {
+      success: true,
+      scannedOrders: allOrders.length,
+      duplicateGroups: groups.length,
+      groups: groups
+    }
+  }
+
+  // 清理同号重复订单：保留「被报工引用最多」的那一份（并列取最早创建），其余删除。
+  // 默认只干跑；真正删除必须显式传 confirm:'DELETE_DUPLICATE_ORDERS'。
+  // 安全性：进度按 order_no 统计，且审批时若 order_id 已不存在会自动回退按订单号定位，
+  //        所以删除多余副本不会造成进度丢失。
+  //   { action:'mergeDuplicateOrders' }                                 干跑，只看计划
+  //   { action:'mergeDuplicateOrders', confirm:'DELETE_DUPLICATE_ORDERS' } 真正删除
+  if (action === 'mergeDuplicateOrders') {
+    if (user.role !== 'super_admin') throw new Error('仅超级管理员可清理重复订单')
+    const CONFIRM = 'DELETE_DUPLICATE_ORDERS'
+    const reallyDelete = event.confirm === CONFIRM
+    const allOrders = await readAllOrders()
+    const groups = await groupDuplicates(allOrders)
+    const planned = groups.map(function (g) {
+      return { orderNo: g.orderNo, keep: g.recommendKeep, remove: g.recommendDelete }
+    })
+    const removed = []
+    if (reallyDelete) {
+      for (const g of planned) {
+        for (const docId of g.remove) {
+          await db.collection('orders').doc(docId).remove()
+          removed.push(docId)
+        }
+      }
+    }
+    return {
+      success: true,
+      dryRun: !reallyDelete,
+      duplicateGroups: planned.length,
+      planned: planned,
+      removed: removed,
+      hint: reallyDelete ? '已清理完成' : '未做任何改动；确认计划无误后传 confirm:\'' + CONFIRM + '\' 再执行'
     }
   }
 

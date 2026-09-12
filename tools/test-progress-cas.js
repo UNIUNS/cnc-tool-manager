@@ -389,6 +389,44 @@ async function main() {
   r = await submit(20, '正面+反面')
   check('任一分量会超额时整条被拦（90+20 > 100）', r.success === false && /超出需求/.test(r.error || ''), JSON.stringify(r))
 
+  // --- 场景 11：同号重复订单 —— 进度必须落在报工绑定的那一份 ---
+  console.log('\n[场景 11] orders 存在同号重复文档时的行为')
+  seed()
+  col('orders')['o2'] = {
+    _id: 'o2', order_no: 'ORD-1', part_name: '法兰(重复)', total_qty: 100,
+    processes: ['正面'], status: 'active', created_at: '2026-09-05T00:00:00.000Z'
+  }
+  await submit(30)
+  check('报工记录绑定到最早创建的 o1', lastPending().order_id === 'o1', String(lastPending().order_id))
+  r = await approve(lastPending()._id)
+  check('审批通过', r.success === true, JSON.stringify(r))
+  check('进度写在 o1 上', prog('正面') === 30, 'done=' + prog('正面'))
+  check('重复副本 o2 未被写入进度', (col('orders')['o2'].done_by_process || {})['正面'] === undefined, JSON.stringify(col('orders')['o2'].done_by_process))
+  currentOpenid = ADMIN
+  r = await orderAdminFn.main({ action: 'findDuplicateOrders' })
+  check('排查发现 1 组重复（2 份）', r.success === true && r.duplicateGroups === 1 && r.groups[0].copies === 2, JSON.stringify(r).slice(0, 160))
+  check('建议保留被报工引用的 o1', r.groups[0].recommendKeep === 'o1', r.groups[0].recommendKeep)
+  // 副本被清理后，引用了「已删除文档」的历史报工必须能回退，而不是报"订单不存在"
+  await submit(10)
+  const pendingOld = lastPending()._id
+  delete col('orders')['o1']
+  r = await approve(pendingOld)
+  check('引用的订单文档被删后，回退按订单号定位成功', r.success === true, JSON.stringify(r))
+  check('进度落到存活的 o2（30+10=40）', (col('orders')['o2'].done_by_process || {})['正面'] === 40, JSON.stringify(col('orders')['o2'].done_by_process))
+
+  // --- 场景 12：清理重复订单 —— 默认干跑，必须显式确认才删 ---
+  console.log('\n[场景 12] mergeDuplicateOrders 默认干跑 + 显式确认才删除')
+  seed()
+  col('orders')['o2'] = { _id: 'o2', order_no: 'ORD-1', part_name: '法兰(重复)', total_qty: 100, processes: ['正面'], status: 'active' }
+  currentOpenid = ADMIN
+  r = await orderAdminFn.main({ action: 'mergeDuplicateOrders' })
+  check('默认干跑，不删除任何文档', r.success === true && r.dryRun === true && r.removed.length === 0, JSON.stringify(r).slice(0, 160))
+  check('干跑后两份都还在', Object.keys(col('orders')).length === 2, String(Object.keys(col('orders')).length))
+  check('计划：保留 o1、删除 o2', r.planned[0].keep === 'o1' && r.planned[0].remove.join(',') === 'o2', JSON.stringify(r.planned))
+  r = await orderAdminFn.main({ action: 'mergeDuplicateOrders', confirm: 'DELETE_DUPLICATE_ORDERS' })
+  check('带确认令牌后真正删除', r.success === true && r.dryRun === false && r.removed.join(',') === 'o2', JSON.stringify(r).slice(0, 160))
+  check('只剩 o1', Object.keys(col('orders')).join(',') === 'o1', Object.keys(col('orders')).join(','))
+
   console.log('\n=======================================')
   console.log('通过 ' + pass + ' 项，失败 ' + failures.length + ' 项')
   if (failures.length) {

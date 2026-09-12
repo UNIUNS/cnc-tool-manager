@@ -196,8 +196,23 @@ async function handle(event) {
     if (rec.status === 'approved') return { success: true, already: true }
     if (rec.status !== 'pending') throw new Error('该记录不是待审核状态')
 
-    const orderRes = await db.collection('orders').where({ order_no: rec.order_no }).get()
-    const order = orderRes.data[0]
+    // 订单定位：优先用报工记录创建时绑定的 order_id —— 即使库里存在同号重复订单，
+    // 进度也会落在「这条报工当初对应的那一份」上，不会跑到别的副本去（两个副本各记一半进度）。
+    let order = null
+    if (rec.order_id) {
+      try {
+        const byId = await db.collection('orders').doc(rec.order_id).get()
+        if (byId && byId.data && byId.data._id) order = byId.data
+      } catch (e) {
+        // 该订单文档可能已被删除（例如清理重复订单），回退按订单号查
+      }
+    }
+    if (!order) {
+      // 回退：按订单号取一份。固定 orderBy，避免同号多份时每次取到不同副本
+      const orderRes = await db.collection('orders')
+        .where({ order_no: rec.order_no }).orderBy('_id', 'asc').limit(1).get()
+      order = orderRes.data[0]
+    }
     if (!order) throw new Error('订单不存在')
     const total = order.total_qty || 0
     const parts = splitProcess(rec.process)
@@ -266,7 +281,9 @@ async function handle(event) {
   const remarkText = String(remark || '').trim().slice(0, 200)
 
   // 订单校验：必须存在且进行中
-  const orderRes = await db.collection('orders').where({ order_no: orderNo }).get()
+  // 固定 orderBy + limit(1)：同号多份时稳定取「最早创建」的那份，报工才能始终绑定到同一副本。
+  const orderRes = await db.collection('orders')
+    .where({ order_no: orderNo }).orderBy('_id', 'asc').limit(1).get()
   const order = orderRes.data[0]
   if (!order) throw new Error('订单不存在')
   if (order.status !== 'active') throw new Error('该订单非进行中，无法提交')
