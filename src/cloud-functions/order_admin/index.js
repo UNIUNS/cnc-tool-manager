@@ -84,6 +84,9 @@ async function groupDuplicates(allOrders) {
         created_at: o.created_at || null,
         total_qty: o.total_qty || 0,
         done_by_process: o.done_by_process || {},
+        // 字段名清单（不含 _id）：清理前用来比对副本字段集合是否一致，
+        // 避免删掉「持有独有字段取值」的那一份（例如只有它手工补过 drawing_no）
+        keys: Object.keys(o).filter(function (k) { return k !== '_id' }).sort(),
         refs: refs.total || 0
       })
     }
@@ -237,10 +240,10 @@ async function handle(event) {
     }
   }
 
-  // 清理同号重复订单：保留「被报工引用最多」的那一份（并列取最早创建），其余删除。
+  // 清理同号重复订单：保留「被报工引用最多」的那一份（并列取 _id 升序第一个），其余删除。
   // 默认只干跑；真正删除必须显式传 confirm:'DELETE_DUPLICATE_ORDERS'。
-  // 安全性：进度按 order_no 统计，且审批时若 order_id 已不存在会自动回退按订单号定位，
-  //        所以删除多余副本不会造成进度丢失。
+  // 安全性：进度按 order_no 统计；删除前会把指向待删副本的报工记录 order_id 改指到保留份，
+  //        因此既不会丢进度，也不会留下悬空的 order_id。
   //   { action:'mergeDuplicateOrders' }                                 干跑，只看计划
   //   { action:'mergeDuplicateOrders', confirm:'DELETE_DUPLICATE_ORDERS' } 真正删除
   if (action === 'mergeDuplicateOrders') {
@@ -250,11 +253,34 @@ async function handle(event) {
     const allOrders = await readAllOrders()
     const groups = await groupDuplicates(allOrders)
     const planned = groups.map(function (g) {
-      return { orderNo: g.orderNo, keep: g.recommendKeep, remove: g.recommendDelete }
+      const find = function (id) { return g.docs.filter(function (d) { return d.id === id })[0] || {} }
+      const keepKeys = find(g.recommendKeep).keys || []
+      // 逐份比对字段集合：只有一侧存在的字段会被列出来。若不为空，说明这份副本
+      // 持有保留份没有的字段（反之亦然），删除会连带丢失这些取值，需要人先核对。
+      const fieldDiff = []
+      for (const id of g.recommendDelete) {
+        const keys = find(id).keys || []
+        const onlyInRemoved = keys.filter(function (k) { return keepKeys.indexOf(k) === -1 })
+        const onlyInKeep = keepKeys.filter(function (k) { return keys.indexOf(k) === -1 })
+        if (onlyInRemoved.length || onlyInKeep.length) {
+          fieldDiff.push({ id: id, onlyInRemoved: onlyInRemoved, onlyInKeep: onlyInKeep })
+        }
+      }
+      return { orderNo: g.orderNo, keep: g.recommendKeep, remove: g.recommendDelete, fieldDiff: fieldDiff }
     })
+    const risky = planned.filter(function (p) { return p.fieldDiff.length > 0 })
     const removed = []
+    const repointed = []
     if (reallyDelete) {
       for (const g of planned) {
+        // 先把「指向待删副本」的报工记录改指到保留的那一份，再删订单。
+        // 跳过这一步不会报错（审批时有按订单号兜底定位），但会留下悬空的 order_id：
+        // 后续每次审批都要走兜底路径，也无法再保证「读进度」和「写进度」落在同一份文档上。
+        const rp = await db.collection('worker_submissions')
+          .where({ order_id: _.in(g.remove) })
+          .update({ data: { order_id: g.keep } })
+        const rpN = (rp && rp.stats && typeof rp.stats.updated === 'number') ? rp.stats.updated : 0
+        if (rpN > 0) repointed.push({ orderNo: g.orderNo, keep: g.keep, count: rpN })
         for (const docId of g.remove) {
           await db.collection('orders').doc(docId).remove()
           removed.push(docId)
@@ -267,7 +293,13 @@ async function handle(event) {
       duplicateGroups: planned.length,
       planned: planned,
       removed: removed,
-      hint: reallyDelete ? '已清理完成' : '未做任何改动；确认计划无误后传 confirm:\'' + CONFIRM + '\' 再执行'
+      repointed: repointed,
+      hasFieldDiff: risky.length > 0,
+      hint: reallyDelete
+        ? (risky.length ? '已清理完成；但有副本字段集合不一致，请核对 planned[].fieldDiff 是否丢了取值' : '已清理完成')
+        : (risky.length
+          ? '⚠️ 有副本字段集合不一致（见 planned[].fieldDiff），删除会丢掉 onlyInRemoved 里的字段取值，请先核对'
+          : '未做任何改动；确认计划无误后传 confirm:\'' + CONFIRM + '\' 再执行')
     }
   }
 

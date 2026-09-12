@@ -439,6 +439,35 @@ async function main() {
   r = await orderAdminFn.main({ action: 'complete' })
   check('RULES 里的动作缺 id → 报"缺少订单ID"（未被误判为未知）', r.success === false && /缺少订单ID/.test(r.error || ''), JSON.stringify(r))
 
+  // --- 场景 14：清理重复订单时，指向待删副本的报工必须改指到保留份 ---
+  console.log('\n[场景 14] 清理重复订单时 order_id 必须改指到保留份（不留悬空引用）')
+  seed()
+  col('orders')['o2'] = { _id: 'o2', order_no: 'ORD-1', part_name: '法兰(重复2)', total_qty: 100, processes: ['正面'], status: 'active' }
+  col('orders')['o3'] = { _id: 'o3', order_no: 'ORD-1', part_name: '法兰(重复3)', total_qty: 100, processes: ['正面'], status: 'active' }
+  // 两份副本各被一条报工引用（引用数并列）→ 保留规则取 _id 升序第一个，即 o2
+  col('worker_submissions')['s2'] = { _id: 's2', order_no: 'ORD-1', order_id: 'o2', process: '正面', good_qty: 10, status: 'pending', submit_date: '2026-09-12' }
+  col('worker_submissions')['s3'] = { _id: 's3', order_no: 'ORD-1', order_id: 'o3', process: '正面', good_qty: 10, status: 'pending', submit_date: '2026-09-12' }
+  currentOpenid = ADMIN
+  r = await orderAdminFn.main({ action: 'findDuplicateOrders' })
+  check('3 份副本；引用并列时保留 _id 最小者 o2', r.groups[0].recommendKeep === 'o2', String(r.groups[0].recommendKeep))
+  check('待删清单为 o1 / o3', r.groups[0].recommendDelete.join(',') === 'o1,o3', r.groups[0].recommendDelete.join(','))
+  r = await orderAdminFn.main({ action: 'mergeDuplicateOrders' })
+  check('干跑列出字段差异（o1 独有 created_at）', r.hasFieldDiff === true && r.planned[0].fieldDiff.length === 1 && r.planned[0].fieldDiff[0].onlyInRemoved.join(',') === 'created_at', JSON.stringify(r.planned[0].fieldDiff))
+  r = await orderAdminFn.main({ action: 'mergeDuplicateOrders', confirm: 'DELETE_DUPLICATE_ORDERS' })
+  check('实际删除 o1 / o3', r.removed.join(',') === 'o1,o3', JSON.stringify(r.removed))
+  check('引用 o3 的报工被改指到 o2', col('worker_submissions')['s3'].order_id === 'o2', String(col('worker_submissions')['s3'].order_id))
+  check('repointed 汇报改指 1 条', r.repointed.length === 1 && r.repointed[0].count === 1, JSON.stringify(r.repointed))
+  const dangling = subs().filter(function (s) { return s.order_id && !col('orders')[s.order_id] })
+  check('清理后不存在指向已删订单的报工', dangling.length === 0, JSON.stringify(dangling.map(function (s) { return s._id + '→' + s.order_id })))
+  r = await approve('s2')
+  check('清理后原 pending 报工仍可正常审批', r.success === true, JSON.stringify(r))
+  // 字段集合一致时不应虚报差异（避免每次都弹出误报警告）
+  seed()
+  col('orders')['o2'] = { _id: 'o2', order_no: 'ORD-1', part_name: '法兰', total_qty: 100, processes: ['正面'], status: 'active', created_at: '2026-09-02T00:00:00.000Z' }
+  currentOpenid = ADMIN
+  r = await orderAdminFn.main({ action: 'mergeDuplicateOrders' })
+  check('字段集合一致时不报差异', r.hasFieldDiff === false && r.planned[0].fieldDiff.length === 0, JSON.stringify(r.planned[0].fieldDiff))
+
   console.log('\n=======================================')
   console.log('通过 ' + pass + ' 项，失败 ' + failures.length + ' 项')
   if (failures.length) {
