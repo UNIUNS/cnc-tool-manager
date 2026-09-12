@@ -1,5 +1,6 @@
 const app = getApp()
 const { TEMPLATE_SUBMIT_NOTICE, requestSubscribe } = require('../../../utils/subscribe')
+const { errTitle } = require('../../../utils/err')
 
 function fmtTime(v) {
   if (!v) return ''
@@ -42,6 +43,11 @@ Page({
       data: { action: 'list', status: t === 'return' ? 'return' : (t === 'history' ? 'history' : '') }
     }).then(res => {
       const result = res.result || {}
+      if (result.success === false) {
+        this.setData({ loading: false })
+        wx.showToast({ title: result.error || '加载失败', icon: 'none' })
+        return
+      }
       const list = (result.list || []).map((item) => {
         const i = Object.assign({}, item)
         i.timeText = fmtTime(i.createdAt)
@@ -52,7 +58,7 @@ Page({
       this.setData({ list: list, loading: false })
     }).catch(err => {
       console.error('加载申领失败', err)
-      wx.showToast({ title: '加载失败，请确认云函数已部署', icon: 'none' })
+      wx.showToast({ title: errTitle(err, '加载失败'), icon: 'none' })
       this.setData({ loading: false })
     })
   },
@@ -70,15 +76,16 @@ Page({
           name: 'tool_claim_admin',
           data: { action: 'approve', claimId: id }
         }).then((resp) => {
-          if (resp.result && resp.result.error) {
-            wx.showToast({ title: resp.result.error, icon: 'none' })
+          const r = resp.result || {}
+          if (r.success === false) {
+            wx.showToast({ title: r.error || '审批失败', icon: 'none' })
             return
           }
           wx.showToast({ title: '已审批', icon: 'success' })
           this.loadData()
         }).catch(err => {
           console.error('审批失败', err)
-          wx.showToast({ title: '审批失败', icon: 'error' })
+          wx.showToast({ title: errTitle(err, '审批失败'), icon: 'none' })
         })
       }
     })
@@ -97,12 +104,17 @@ Page({
         wx.cloud.callFunction({
           name: 'tool_claim_admin',
           data: { action: 'reject', claimId: id, rejectReason: res.content || '' }
-        }).then(() => {
+        }).then((resp) => {
+          const r = resp.result || {}
+          if (r.success === false) {
+            wx.showToast({ title: r.error || '拒绝失败', icon: 'none' })
+            return
+          }
           wx.showToast({ title: '已拒绝', icon: 'none' })
           this.loadData()
         }).catch(err => {
           console.error('拒绝失败', err)
-          wx.showToast({ title: '操作失败', icon: 'error' })
+          wx.showToast({ title: errTitle(err, '操作失败'), icon: 'none' })
         })
       }
     })
@@ -118,12 +130,17 @@ Page({
         wx.cloud.callFunction({
           name: 'tool_claim_admin',
           data: { action: 'confirmReturn', claimId: id }
-        }).then(() => {
+        }).then((resp) => {
+          const r = resp.result || {}
+          if (r.success === false) {
+            wx.showToast({ title: r.error || '确认归还失败', icon: 'none' })
+            return
+          }
           wx.showToast({ title: '已确认归还', icon: 'success' })
           this.loadData()
         }).catch(err => {
           console.error('确认归还失败', err)
-          wx.showToast({ title: '操作失败', icon: 'error' })
+          wx.showToast({ title: errTitle(err, '操作失败'), icon: 'none' })
         })
       }
     })

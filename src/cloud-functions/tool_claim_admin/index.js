@@ -16,7 +16,17 @@ const TEMPLATE_RESULT_NOTICE = 'S8S96Qt5poPN1LYdyqIrkr4b9aeLML4BkmDaA_kA36I'
 const KEY_RESULT = { thing: 'thing1', content: 'thing2', teacher: 'name3', time: 'time4', status: 'phrase13' }
 const MINI_STATE = 'formal'
 
+// 统一错误协议：所有异常转成 { success:false, error } 返回，前端只读 error 字段。
+// 与 qr_code / worker_submission / order_admin 的写法保持一致。
 exports.main = async (event) => {
+  try {
+    return await handle(event)
+  } catch (e) {
+    return { success: false, error: e.message || '操作失败' }
+  }
+}
+
+async function handle(event) {
   const { action, claimId, rejectReason, status } = event
   const { OPENID } = cloud.getWXContext()
 
@@ -42,7 +52,7 @@ exports.main = async (event) => {
       .orderBy('createdAt', 'desc')
       .limit(100)
       .get()
-    return { list: res.data }
+    return { success: true, list: res.data }
   }
 
   // 审批通过 + 扣库存（幂等：已通过直接返回，不重复扣库存）
