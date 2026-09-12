@@ -94,8 +94,16 @@ async function handle(event) {
     if (target.role !== 'worker') {
       return { success: true, updated: false, user: toSafeUser(target), message: '该员工已是管理员' }
     }
+    // 晋升时一次性写全管理员所需字段：角色 + 模块权限（全开）+ 生产操作标记。
+    // 避免只写 role 而留 modules 为空，导致该用户下次登录触发 login 懒迁移去改自己文档而报 -502001。
     await db.collection('users').doc(target._id).update({
-      data: { role: 'admin', promotedBy: OPENID, promotedAt: db.serverDate() }
+      data: {
+        role: 'admin',
+        modules: { orders: true, tools: true, instruments: true, leaves: true },
+        work: false,
+        promotedBy: OPENID,
+        promotedAt: db.serverDate()
+      }
     })
   } else {
     if (target.role === 'worker') {

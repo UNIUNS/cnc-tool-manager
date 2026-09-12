@@ -54,7 +54,13 @@ async function handle(event) {
         }
       }
       if (changed) {
-        await db.collection('users').doc(u._id).update({ data: { role: role, modules: modules } })
+        // 懒迁移写库失败不阻断登录：modules 已在内存补全，本次返回完整即可；
+        // 失败通常是数据库权限/字段类型问题，抛错会让用户卡在登录页（-502001）。
+        try {
+          await db.collection('users').doc(u._id).update({ data: { role: role, modules: modules } })
+        } catch (e) {
+          console.warn('懒迁移写库失败（不阻断登录）', u._id, e && e.message)
+        }
       }
     }
     info = {
