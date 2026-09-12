@@ -20,8 +20,9 @@ module.exports = {
   plantName: '(示例) CNC 加工厂',
 
   // 微信云开发环境 ID（app.js 里 wx.cloud.init 用它）。
-  // 换厂 / 换云环境时改这里；开源后默认是占位符，请改成你自己的环境 ID。
-  cloudEnv: 'cloud-YOUR-ENV-ID',
+  // 换云环境时改这里。注意：这是运行时必需的真实配置，不属于开源脱敏对象
+  // （AppID 可占位，但环境 ID 必须是实际开通云开发后拿到的值，否则 -501000 INVALID_ENV）。
+  cloudEnv: 'cloud1-d8g4xydivc4a7b8b6',
 
   // 小程序版本状态，订阅消息发送时用：
   //   'formal'  正式版（失败会自动降级用 trial 再试一次）—— 正式发布后用这个

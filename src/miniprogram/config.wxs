@@ -7,7 +7,7 @@
 
 var CFG = {
   "plantName": "(示例) CNC 加工厂",
-  "cloudEnv": "cloud-YOUR-ENV-ID",
+  "cloudEnv": "cloud1-d8g4xydivc4a7b8b6",
   "miniState": "formal",
   "processes": [
     "正面",
