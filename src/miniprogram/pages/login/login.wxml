@@ -1,0 +1,9 @@
+<view class="login-page">
+  <view class="login-box">
+    <text class="logo">刀</text>
+    <text class="title">CNC 加工记录本</text>
+    <text class="subtitle">使用微信一键登录</text>
+    <button class="login-btn" bindtap="onLogin">微信一键登录</button>
+    <text class="tip">首次登录自动创建账号</text>
+  </view>
+</view>

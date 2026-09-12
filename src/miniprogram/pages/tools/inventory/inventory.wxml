@@ -1,0 +1,42 @@
+<view class="page">
+  <view class="header">
+    <text class="section-title">库存盘点</text>
+  </view>
+
+  <view class="filter-tabs" style="display:flex;gap:8px;margin-bottom:12px;">
+    <button bindtap="setFilter" data-status="all" class="sm-btn {{filterStatus == 'all' ? 'filter-active' : 'filter-inactive'}}">全部</button>
+    <button bindtap="setFilter" data-status="low" class="sm-btn {{filterStatus == 'low' ? 'filter-active' : 'filter-inactive'}}">低于安全库存</button>
+    <button bindtap="setFilter" data-status="ok" class="sm-btn {{filterStatus == 'ok' ? 'filter-active' : 'filter-inactive'}}">库存充足</button>
+  </view>
+
+  <view class="stats" style="margin-bottom:12px;">
+    <view class="stat-card" style="flex:1;"><text class="num">{{totalCount}}</text><text>总品种</text></view>
+    <view class="stat-card" style="flex:1;"><text class="num" style="color:{{lowStockColor}};">{{lowStockCount}}</text><text>需补货</text></view>
+  </view>
+
+  <view class="loading" wx:if="{{loading}}">加载中...</view>
+
+  <view class="card-list" wx:if="{{!loading}}">
+    <view class="card" wx:for="{{list}}" wx:key="_id" wx:if="{{filterStatus == 'all' || (filterStatus == 'low' && item.stock <= item.safe_stock) || (filterStatus == 'ok' && item.stock > item.safe_stock)}}">
+      <view class="card-row">
+        <text class="card-title">{{item.name}}</text>
+        <text class="tag {{item.stock > item.safe_stock ? 'tag-green' : 'tag-red'}}">库存 {{item.stock}}/{{item.safe_stock}} {{item.unit}}</text>
+      </view>
+      <view class="card-row"><text class="card-sub">{{item.code}} | {{item.spec}} | {{item.location}}</text></view>
+      <view wx:if="{{showAdjust != item._id}}">
+        <view class="card-actions" style="display:flex;gap:8px;justify-content:flex-end;margin-top:4px;">
+          <button class="btn-primary" bindtap="showAdjustInput" data-id="{{item._id}}">调整库存</button>
+          <button class="btn-neutral" bindtap="goDetail" data-id="{{item._id}}">详情</button>
+        </view>
+      </view>
+      <view wx:if="{{showAdjust == item._id}}">
+        <view style="display:flex;gap:8px;align-items:center;margin-top:8px;">
+          <input type="number" value="{{adjustQty}}" bindinput="onAdjustInput" placeholder="输入+/-数量" style="flex:1;border:1px solid #ddd;border-radius:4px;padding:4px 8px;font-size:13px;height:32px;" />
+          <button class="btn-primary" bindtap="confirmAdjust" data-id="{{item._id}}">确认</button>
+          <button class="btn-neutral" bindtap="cancelAdjust">取消</button>
+        </view>
+      </view>
+    </view>
+  </view>
+  <view class="empty" wx:if="{{!loading && list.length == 0}}">暂无刀具数据</view>
+</view>

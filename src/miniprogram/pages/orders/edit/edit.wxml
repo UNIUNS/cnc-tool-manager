@@ -1,0 +1,63 @@
+<view class="page">
+  <view class="loading" wx:if="{{loading}}">加载中...</view>
+
+  <view class="form" wx:else>
+    <view class='form-item'>
+      <text class='label'>订单号（不可修改）</text>
+      <view class='picker' style='background:#f5f7fa;color:#999;'>{{orderNo || '-'}}</view>
+    </view>
+
+    <view class='form-item'>
+      <text class='label'>工件名称 *</text>
+      <input class='input' value='{{partName}}' bindinput='onPartNameInput' placeholder='请输入' />
+    </view>
+
+    <view class='form-item'>
+      <text class='label'>图号</text>
+      <input class='input' value='{{drawingNo}}' bindinput='onDrawingNoInput' placeholder='请输入' />
+    </view>
+
+    <view class='form-item'>
+      <text class='label'>需求数量 *</text>
+      <input class='input' type='number' value='{{totalQty}}' bindinput='onTotalQtyInput' placeholder='请输入' />
+    </view>
+
+    <view class='form-item'>
+      <text class='label'>单位</text>
+      <input class='input' value='{{unit}}' bindinput='onUnitInput' placeholder='如：件' />
+    </view>
+
+    <view class='form-item'>
+      <text class='label'>加工内容</text>
+      <input class='input' value='{{processRequirement}}' bindinput='onProcessRequirementInput' placeholder='请输入' />
+    </view>
+
+    <view class='form-item'>
+      <text class='label'>交期</text>
+      <input class='input' value='{{dueDate}}' bindinput='onDueDateInput' placeholder='如：2026-09-01' />
+    </view>
+
+    <view class='form-item'>
+      <text class='label'>客户编码</text>
+      <input class='input' value='{{customerCode}}' bindinput='onCustomerCodeInput' placeholder='请输入' />
+    </view>
+
+    <view class='form-item'>
+      <text class='label'>备注</text>
+      <input class='input' value='{{remark}}' bindinput='onRemarkInput' placeholder='请输入' />
+    </view>
+
+    <view class='form-item'>
+      <text class='label'>工序 *</text>
+      <view class='process-tags'>
+        <view class="tag-chip {{item.active ? 'chip-active' : ''}}" wx:for='{{processOptions}}' wx:key='name' bindtap='toggleProcess' data-index='{{index}}'>{{item.name}}</view>
+      </view>
+      <view style='display:flex;gap:8px;margin-top:8px;'>
+        <input style='flex:1;min-width:0;border:1px solid #ddd;border-radius:6px;height:30px;padding:0 8px;font-size:13px;box-sizing:border-box;' value='{{customProcess}}' bindinput='onCustomProcessInput' placeholder='自定义工序名' />
+        <view class='header-btn' style='flex-shrink:0;padding:0 12px;font-size:12px;' bindtap='addCustomProcess'>添加</view>
+      </view>
+    </view>
+
+    <button class='submit-btn' bindtap='save' disabled='{{submitting}}'>{{submitting ? '保存中...' : '保存修改'}}</button>
+  </view>
+</view>

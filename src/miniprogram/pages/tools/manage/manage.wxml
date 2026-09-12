@@ -1,0 +1,55 @@
+<view class="page">
+  <view class="view" wx:if="{{noPermission}}" style="text-align:center;padding:60px 20px;">
+    <text style="font-size:48px;display:block;margin-bottom:16px;">🔒</text>
+    <text style="font-size:16px;color:#888;">无访问权限</text>
+    <text style="font-size:13px;color:#aaa;display:block;margin-top:8px;">此页面仅限管理员访问</text>
+  </view>
+
+  <block wx:else>
+    <view class="form">
+      <view class="form-item">
+        <text class="label">刀具编号 *</text>
+        <input value="{{code}}" bindinput="onCodeInput" placeholder="如 T001" />
+      </view>
+      <view class="form-item">
+        <text class="label">刀具名称 *</text>
+        <input value="{{name}}" bindinput="onNameInput" placeholder="如 硬质合金铣刀 D10" />
+      </view>
+      <view class="form-item">
+        <text class="label">规格型号</text>
+        <input value="{{spec}}" bindinput="onSpecInput" placeholder="如 D10x75x100" />
+      </view>
+      <view class="form-row">
+        <view class="form-item half">
+          <text class="label">库存数量 *</text>
+          <input type="number" value="{{stock}}" bindinput="onStockInput" />
+        </view>
+        <view class="form-item half">
+          <text class="label">安全库存 *</text>
+          <input type="number" value="{{safeStock}}" bindinput="onSafeStockInput" />
+        </view>
+      </view>
+      <view class="form-row">
+        <view class="form-item half">
+          <text class="label">单位</text>
+          <input value="{{unit}}" bindinput="onUnitInput" placeholder="把/支/片" />
+        </view>
+        <view class="form-item half">
+          <text class="label">存放位置</text>
+          <input value="{{location}}" bindinput="onLocationInput" placeholder="如 A1-01" />
+        </view>
+      </view>
+      <view class="form-item">
+        <text class="label">领用方式 *</text>
+        <view class="claim-types">
+          <view class="type-chip {{canClaim ? 'chip-active' : ''}}" bindtap="onToggleClaimType" data-type="claim">申领</view>
+          <view class="type-chip {{canBorrow ? 'chip-active' : ''}}" bindtap="onToggleClaimType" data-type="borrow">借用</view>
+          <view class="type-chip {{canExchange ? 'chip-active' : ''}}" bindtap="onToggleClaimType" data-type="exchange">以旧换新</view>
+        </view>
+        <text class="tip">可多选：常用刀选"申领"和/或"以旧换新"，非标特种刀选"借用"</text>
+      </view>
+      <button class="submit-btn" bindtap="submitTool">{{isEditing ? '保存修改' : '添加刀具'}}</button>
+      <button class="cancel-btn" bindtap="goBack" wx:if="{{isEditing}}">取消</button>
+    </view>
+  </block>
+</view>

@@ -1,0 +1,66 @@
+<view class="page">
+  <view class="view" wx:if="{{noPermission}}" style="text-align:center;padding:60px 20px;">
+    <text style="font-size:48px;display:block;margin-bottom:16px;">🔒</text>
+    <text style="font-size:16px;color:#888;">无访问权限</text>
+    <text style="font-size:13px;color:#aaa;display:block;margin-top:8px;">此页面仅限管理员访问</text>
+  </view>
+
+  <block wx:else>
+    <view class="header">
+      <text class="section-title">刀具审批</text>
+    </view>
+
+    <view class="type-tabs">
+      <view class="type-tab {{tab == 'pending' ? 'tab-active' : ''}}" bindtap="onTabChange" data-tab="pending">待审批</view>
+      <view class="type-tab {{tab == 'return' ? 'tab-active' : ''}}" bindtap="onTabChange" data-tab="return">借用归还</view>
+      <view class="type-tab {{tab == 'history' ? 'tab-active' : ''}}" bindtap="onTabChange" data-tab="history">历史记录</view>
+    </view>
+
+    <view class="loading" wx:if="{{loading}}">加载中...</view>
+
+    <view class="card-list">
+      <view class="card" wx:for="{{list}}" wx:key="_id">
+        <view class="card-row">
+          <text class="card-title">{{item.toolName || '未知刀具'}}</text>
+          <text class="tag {{tab == 'return' ? 'tag-blue' : (tab == 'history' ? (item.status == 'approved' ? 'tag-blue' : 'tag-red') : 'tag-orange')}}">{{tab == 'return' ? '待归还' : (tab == 'history' ? (item.status == 'approved' ? '已通过' : '已拒绝') : '待审批')}}</text>
+        </view>
+        <view class="card-row">
+          <text class="card-sub">编号: {{item.toolCode}} | 数量: {{item.quantity}}</text>
+          <view>
+            <text class="mini-tag tag-blue" wx:if="{{item.type == 'borrow'}}">借用</text>
+            <text class="mini-tag tag-orange" wx:if="{{item.type == 'exchange'}}">以旧换新</text>
+          </view>
+        </view>
+        <view class="card-row" wx:if="{{item.type == 'exchange' && item.oldToolModel}}">
+          <text class="card-sub">旧刀型号: {{item.oldToolModel}}</text>
+        </view>
+        <view class="card-row" wx:if="{{item.type == 'borrow' && item.expectReturnDate}}">
+          <text class="card-sub">预计归还: {{item.expectReturnDate}}</text>
+        </view>
+        <view class="card-row">
+          <text class="card-sub">{{item.userName || item.userId}} | 用途: {{item.purpose || '未填写'}}</text>
+        </view>
+        <view class="card-row" wx:if="{{item.remark}}">
+          <text class="card-sub">备注: {{item.remark}}</text>
+        </view>
+        <view class="card-row" wx:if="{{tab == 'history'}}">
+          <text class="card-sub">申请时间: {{item.timeText}}</text>
+        </view>
+        <view class="card-row" wx:if="{{tab == 'history' && item.approver}}">
+          <text class="card-sub">审核人: {{item.approver}} | {{item.status == 'approved' ? item.approvedAtText : item.rejectedAtText}}</text>
+        </view>
+        <view class="card-row" wx:if="{{tab == 'history' && item.status == 'rejected' && item.rejectReason}}">
+          <text class="card-sub">拒绝原因: {{item.rejectReason}}</text>
+        </view>
+        <view class="card-actions" style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px;" wx:if="{{tab == 'pending'}}">
+          <button class="btn-primary" bindtap="approve" data-id="{{item._id}}">通过</button>
+          <button class="btn-danger" bindtap="reject" data-id="{{item._id}}">不通过</button>
+        </view>
+        <view class="card-actions" style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px;" wx:elif="{{tab == 'return'}}">
+          <button class="btn-primary" bindtap="confirmReturn" data-id="{{item._id}}">确认归还</button>
+        </view>
+      </view>
+    </view>
+    <view class="empty" wx:if="{{!loading && list.length == 0}}">{{tab == 'return' ? '暂无待归还的借用' : (tab == 'history' ? '暂无历史记录' : '暂无待审批的申请')}}</view>
+  </block>
+</view>

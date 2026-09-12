@@ -1,0 +1,140 @@
+<view class="page">
+
+  <view class="top-card">
+    <view class="top-bg"></view>
+    <view class="top-content">
+      <image wx:if="{{avatarUrl}}" class="top-avatar-img" src="{{avatarUrl}}" mode="aspectFill" />
+      <view wx:else class="top-avatar">我</view>
+      <view class="top-info">
+        <text class="top-name">{{userName}}</text>
+        <view class="top-id-role">
+          <text class="top-role">{{roleName}}</text>
+          <text class="top-id" wx:if="{{employeeNo}}">工号：{{employeeNo}}</text>
+        </view>
+      </view>
+      <view class="top-scan" bindtap="scanQR">扫一扫</view>
+    </view>
+  </view>
+
+  <!-- 主要统计 -->
+  <view class="stat-grid">
+    <view class="stat-item stat-blue" bindtap="goTools">
+      <text class="stat-num">{{stats.tools}}</text>
+      <text class="stat-lbl">刀具品种</text>
+    </view>
+    <view class="stat-item stat-green" bindtap="goOrders">
+      <text class="stat-num">{{stats.orders}}</text>
+      <text class="stat-lbl">进行中订单</text>
+    </view>
+    <view class="stat-item stat-orange" bindtap="goPage" data-url="{{canOrders ? '/pages/orders/approve/approve' : '/pages/orders/history/history'}}">
+      <text class="stat-num">{{stats.pending}}</text>
+      <text class="stat-lbl">待审核</text>
+    </view>
+    <view class="stat-item stat-purple" bindtap="goPage" data-url="/pages/orders/history/history">
+      <text class="stat-num">{{stats.done}}</text>
+      <text class="stat-lbl">已完成</text>
+    </view>
+  </view>
+
+  <!-- 更多统计 -->
+  <view class="stat-grid" style="margin-top:-6px;">
+    <view class="stat-item" style="background:#e3f2fd;">
+      <text class="stat-num" style="color:#1565c0;">{{stats.todaySubmit}}</text>
+      <text class="stat-lbl">今日提交</text>
+    </view>
+    <view class="stat-item" style="background:#fce4ec;" wx:if="{{canTools}}">
+      <text class="stat-num" style="color:#c62828;">{{stats.lowStockCount}}</text>
+      <text class="stat-lbl">低库存刀具</text>
+    </view>
+    <view class="stat-item" style="background:#e8f5e9;" wx:if="{{!isAdmin || work}}">
+      <text class="stat-num" style="color:#2e7d32;">{{stats.todaySubmit > 0 ? '已提交' : '无'}}</text>
+      <text class="stat-lbl">今日状态</text>
+    </view>
+  </view>
+
+  <!-- 本月生产概况 -->
+  <view class="section">
+    <view class="monthly-head">
+      <text class="section-title">本月生产概况</text>
+      <text class="monthly-month" wx:if="{{monthly && monthly.month}}">{{monthly.month}}</text>
+    </view>
+
+    <!-- 员工：只看自己的汇总 -->
+    <block wx:if="{{monthly && !canOrders}}">
+      <view class="monthly-grid">
+        <view class="m-stat"><text class="m-num">{{monthly.self.good}}</text><text class="m-lbl">合格数</text></view>
+        <view class="m-stat"><text class="m-num">{{monthly.self.scrapRate}}%</text><text class="m-lbl">报废率</text></view>
+        <view class="m-stat"><text class="m-num">{{monthly.self.hours}}</text><text class="m-lbl">总工时</text></view>
+        <view class="m-stat"><text class="m-num">{{monthly.self.perPieceHours}}</text><text class="m-lbl">件均工时</text></view>
+      </view>
+      <view class="empty-tip" wx:if="{{monthly.self.count === 0}}">本月暂无已审核通过的工作记录</view>
+    </block>
+
+    <!-- 管理员：全厂汇总 + 按工时排行 -->
+    <block wx:if="{{monthly && canOrders}}">
+      <view class="monthly-grid">
+        <view class="m-stat"><text class="m-num">{{monthly.total.good}}</text><text class="m-lbl">总合格数</text></view>
+        <view class="m-stat"><text class="m-num">{{monthly.total.scrapRate}}%</text><text class="m-lbl">报废率</text></view>
+        <view class="m-stat"><text class="m-num">{{monthly.total.hours}}</text><text class="m-lbl">总工时</text></view>
+        <view class="m-stat"><text class="m-num">{{monthly.rows.length}}</text><text class="m-lbl">在岗员工</text></view>
+      </view>
+      <view class="rank-list" wx:if="{{monthly.rows.length > 0}}">
+        <view class="rank-row rank-head">
+          <text class="rank-name">员工</text><text class="rank-col">合格数</text><text class="rank-col">报废率</text><text class="rank-col">工时</text>
+        </view>
+        <view class="rank-row" wx:for="{{monthly.rows}}" wx:key="workerId">
+          <text class="rank-name">{{item.name}}</text><text class="rank-col">{{item.good}}</text><text class="rank-col">{{item.scrapRate}}%</text><text class="rank-col">{{item.hours}}</text>
+        </view>
+      </view>
+      <view class="empty-tip" wx:if="{{monthly.rows.length === 0}}">本月暂无已审核通过的工作记录</view>
+    </block>
+  </view>
+
+  <!-- 快捷功能 -->
+  <view class="section">
+    <text class="section-title">快捷功能</text>
+    <scroll-view class="menu-scroll" scroll-x enhanced show-scrollbar="false">
+      <view class="menu-scroll-inner">
+        <view class="menu-item" wx:if="{{!isAdmin || work}}" bindtap="goPage" data-url="/pages/orders/submit/submit">
+          <image class="menu-icon-img" src="/images/icons/record.png" mode="aspectFit" /><text>工作记录</text>
+        </view>
+        <view class="menu-item" wx:if="{{!isAdmin || work}}" bindtap="goPage" data-url="/pages/tools/claim/claim">
+          <image class="menu-icon-img" src="/images/icons/claim.png" mode="aspectFit" /><text>申领刀具</text>
+        </view>
+        <view class="menu-item" wx:if="{{!isAdmin || work}}" bindtap="goPage" data-url="/pages/orders/history/history">
+          <image class="menu-icon-img" src="/images/icons/history.png" mode="aspectFit" /><text>我的记录</text>
+        </view>
+        <view class="menu-item" wx:if="{{canOrders}}" bindtap="goPage" data-url="/pages/orders/create/create">
+          <image class="menu-icon-img" src="/images/icons/new-order.png" mode="aspectFit" /><text>创建订单</text>
+        </view>
+        <view class="menu-item" wx:if="{{canOrders}}" bindtap="goPage" data-url="/pages/orders/approve/approve">
+          <image class="menu-icon-img" src="/images/icons/approve.png" mode="aspectFit" /><text>审核管理</text>
+        </view>
+        <view class="menu-item" wx:if="{{canTools}}" bindtap="goPage" data-url="/pages/tools/inventory/inventory">
+          <image class="menu-icon-img" src="/images/icons/inventory.png" mode="aspectFit" /><text>库存盘点</text>
+        </view>
+      </view>
+    </scroll-view>
+  </view>
+
+  <!-- 待审核列表（管理员） -->
+  <view class="section" wx:if="{{canOrders && pendingList.length > 0}}">
+    <text class="section-title">待审核记录</text>
+    <view class="warn-list">
+      <view class="warn-item" wx:for="{{pendingList}}" wx:key="_id" bindtap="goPage" data-url="/pages/orders/approve/approve" style="cursor:pointer;">
+        <text style="font-size:13px;color:#333;">{{item.order_no}} - {{item.worker_name}} ({{item.process}})</text>
+      </view>
+    </view>
+  </view>
+
+  <!-- 库存预警（管理员） -->
+  <view class="section" wx:if="{{canTools && lowStockTools.length > 0}}">
+    <text class="section-title warn-title">库存预警</text>
+    <view class="warn-list">
+      <view class="warn-item" wx:for="{{lowStockTools}}" wx:key="code" bindtap="goToolDetail" data-id="{{item._id}}" style="cursor:pointer;">
+        <text class="warn-text">{{item.name}} - 仅剩 <text class="warn-num">{{item.stock}}</text>{{item.unit}}</text>
+      </view>
+    </view>
+  </view>
+
+</view>

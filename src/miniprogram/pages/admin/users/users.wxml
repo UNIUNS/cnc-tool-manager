@@ -1,0 +1,53 @@
+<view class="page">
+  <view wx:if="{{noPermission}}" style="text-align:center;padding:60px 20px;">
+    <text style="font-size:48px;display:block;margin-bottom:16px;">🔒</text>
+    <text style="font-size:16px;color:#888;">无访问权限</text>
+    <text style="font-size:13px;color:#aaa;display:block;margin-top:8px;">此页面仅限管理员访问</text>
+  </view>
+
+  <block wx:else>
+    <view class="header">
+      <text class="section-title">员工管理</text>
+    </view>
+
+    <view class="search-bar">
+      <input value="{{keyword}}" bindinput="onKeywordInput" placeholder="搜索姓名 / 工号" confirm-type="search" bindconfirm="onSearch" />
+    </view>
+    <view class="search-go" bindtap="onSearch">搜索</view>
+
+    <view class="loading" wx:if="{{loading}}">加载中...</view>
+
+    <block wx:else>
+      <view class="user-item" wx:for="{{users}}" wx:key="openid">
+        <image wx:if="{{item.avatar}}" class="avatar-img" src="{{item.avatar}}" mode="aspectFill" />
+        <view wx:else class="avatar-ph">{{item.avatarText}}</view>
+        <view class="user-info">
+          <view class="name-row">
+            <text class="name">{{item.name || '未填写姓名'}}</text>
+            <text wx:if="{{item.role == 'super_admin'}}" class="role-tag tag-admin">超级管理员</text>
+            <text wx:elif="{{item.role == 'admin'}}" class="role-tag tag-admin">管理员</text>
+            <text wx:else class="role-tag">员工</text>
+            <text wx:if="{{item.status == 'disabled'}}" class="status-tag">已停用</text>
+          </view>
+          <text class="no">工号：{{item.employee_no || '-'}}</text>
+          <view wx:if="{{selfIsSuper && item.role == 'admin'}}" class="module-row">
+            <text class="module-label">权限</text>
+            <view class="module-chip {{item.modules.orders ? 'chip-on' : ''}}" bindtap="onToggleModule" data-index="{{index}}" data-mod="orders">订单</view>
+            <view class="module-chip {{item.modules.tools ? 'chip-on' : ''}}" bindtap="onToggleModule" data-index="{{index}}" data-mod="tools">刀具</view>
+            <view class="module-chip {{item.modules.instruments ? 'chip-on' : ''}}" bindtap="onToggleModule" data-index="{{index}}" data-mod="instruments">仪器</view>
+            <view class="module-chip {{item.modules.leaves ? 'chip-on' : ''}}" bindtap="onToggleModule" data-index="{{index}}" data-mod="leaves">请假</view>
+          </view>
+          <view wx:if="{{selfIsSuper && item.role == 'admin'}}" class="module-row">
+            <text class="module-label">生产</text>
+            <view class="module-chip {{item.work ? 'chip-on' : ''}}" bindtap="onToggleWork" data-index="{{index}}">班组长（可提交记录）</view>
+          </view>
+        </view>
+        <view wx:if="{{item.openid != selfOpenid && item.role != 'super_admin'}}" class="btn-group">
+          <view class="role-btn {{item.role != 'worker' ? 'btn-demote' : 'btn-promote'}} {{item.status == 'disabled' ? 'btn-disabled' : ''}}" bindtap="onToggleRole" data-index="{{index}}" data-action="{{item.role != 'worker' ? 'demote' : 'promote'}}">{{item.role != 'worker' ? '取消管理员' : '设为管理员'}}</view>
+          <view class="role-btn {{item.status == 'disabled' ? 'btn-enable' : 'btn-disable'}}" bindtap="onToggleStatus" data-index="{{index}}">{{item.status == 'disabled' ? '启用' : '停用'}}</view>
+        </view>
+      </view>
+      <view class="empty" wx:if="{{!users.length}}">未找到员工</view>
+    </block>
+  </block>
+</view>

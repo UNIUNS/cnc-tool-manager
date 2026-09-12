@@ -1,0 +1,7 @@
+{
+  "name": "update_profile",
+  "version": "1.0.0",
+  "dependencies": {
+    "wx-server-sdk": "latest"
+  }
+}

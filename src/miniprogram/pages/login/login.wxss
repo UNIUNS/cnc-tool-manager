@@ -1,0 +1,7 @@
+.login-page { display: flex; justify-content: center; align-items: center; min-height: 100vh; background: linear-gradient(135deg, #1a73e8, #4fc3f7); padding: 20px; box-sizing: border-box; }
+.login-box { background: white; border-radius: 20px; padding: 40px 30px; width: 100%; max-width: 360px; text-align: center; box-shadow: 0 8px 32px rgba(0,0,0,0.15); }
+.logo { font-size: 60px; display: block; margin-bottom: 10px; }
+.title { font-size: 22px; font-weight: bold; color: #333; display: block; margin-bottom: 6px; }
+.subtitle { font-size: 14px; color: #888; display: block; margin-bottom: 30px; }
+.login-btn { margin-top: 10px; background: #1a73e8; color: white; border-radius: 10px; padding: 14px; font-size: 17px; width: 100%; border: none; line-height: 1.2; display: flex; align-items: center; justify-content: center; }
+.tip { font-size: 12px; color: #999; display: block; margin-top: 10px; }

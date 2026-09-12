@@ -1,0 +1,24 @@
+<view class="page">
+  <view class="form">
+    <view class="form-item profile-avatar-row">
+      <text class="label">头像</text>
+      <button class="avatar-picker" open-type="chooseAvatar" bindchooseavatar="onChooseAvatar">
+        <image wx:if="{{avatarTemp || avatarUrl}}" class="avatar-preview" src="{{avatarTemp || avatarUrl}}" mode="aspectFill" />
+        <text wx:else class="avatar-placeholder">选择微信头像</text>
+      </button>
+      <text class="tip">点击圆形按钮选择微信头像；若弹窗显示旧头像，是微信缓存延迟，可稍后再试，或点开默认头像从相册/拍摄选择</text>
+    </view>
+
+    <view class="form-item">
+      <text class="label">姓名 *</text>
+      <input value="{{name}}" bindinput="onNameInput" placeholder="请输入姓名" />
+    </view>
+
+    <view class="form-item">
+      <text class="label">工号 *</text>
+      <input value="{{employeeNo}}" bindinput="onEmployeeNoInput" placeholder="请输入工号，如 001" />
+    </view>
+
+    <button class="submit-btn" bindtap="save" disabled="{{saving}}">{{saving ? '保存中...' : '保存'}}</button>
+  </view>
+</view>

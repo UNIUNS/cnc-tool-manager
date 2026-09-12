@@ -1,0 +1,92 @@
+const app = getApp()
+const PRESET_PROCESSES = ['正面', '反面', '侧面']
+
+Page({
+  data: {
+    noPermission: false,
+    orderNo: '',
+    partName: '',
+    totalQty: '',
+    processOptions: PRESET_PROCESSES.map(name => ({ name: name, active: false })),
+    selectedText: '',
+    customProcess: '',
+    submitting: false
+  },
+
+  onLoad() {
+    const user = app.globalData.userInfo || wx.getStorageSync('userInfo')
+ if (!user || user.role === 'worker') {
+      this.setData({ noPermission: true })
+    }
+  },
+
+  onOrderNoInput(e) { this.setData({ orderNo: e.detail.value }) },
+  onPartNameInput(e) { this.setData({ partName: e.detail.value }) },
+  onTotalQtyInput(e) { this.setData({ totalQty: e.detail.value }) },
+  onCustomProcessInput(e) { this.setData({ customProcess: e.detail.value }) },
+
+  refreshSelectedText() {
+    const names = this.data.processOptions.filter(p => p.active).map(p => p.name)
+    this.setData({ selectedText: names.join('、') })
+  },
+
+  toggleProcess(e) {
+    const name = e.currentTarget.dataset.name
+    const list = this.data.processOptions.map(p => {
+      if (p.name !== name) return p
+      return { name: p.name, active: !p.active }
+    })
+    this.setData({ processOptions: list })
+    this.refreshSelectedText()
+  },
+
+  addCustomProcess() {
+    const name = (this.data.customProcess || '').trim()
+    if (!name) return wx.showToast({ title: '请输入工序名称', icon: 'none' })
+    if (name.indexOf('+') >= 0) return wx.showToast({ title: '工序名不能包含 +', icon: 'none' })
+    const list = this.data.processOptions
+    if (list.some(p => p.name === name)) {
+      this.setData({
+        processOptions: list.map(p => p.name === name ? { name: name, active: true } : p),
+        customProcess: ''
+      })
+      this.refreshSelectedText()
+      return
+    }
+    this.setData({ processOptions: [...list, { name: name, active: true }], customProcess: '' })
+    this.refreshSelectedText()
+  },
+
+  submitOrder() {
+    const { orderNo, partName, totalQty } = this.data
+    if (!orderNo) return wx.showToast({ title: '请输入订单号', icon: 'none' })
+    if (!partName) return wx.showToast({ title: '请输入工件名称', icon: 'none' })
+
+    const qty = parseInt(totalQty)
+    if (!qty || qty < 1) return wx.showToast({ title: '请输入有效数量', icon: 'none' })
+
+    const processes = this.data.processOptions.filter(p => p.active).map(p => p.name)
+    if (processes.length === 0) return wx.showToast({ title: '请至少选择一个工序', icon: 'none' })
+
+    this.setData({ submitting: true })
+
+    wx.cloud.database().collection('orders').add({
+      data: {
+        order_no: orderNo,
+        part_name: partName,
+        total_qty: qty,
+        processes: processes,
+        status: 'active',
+        created_at: wx.cloud.database().serverDate()
+      }
+    }).then(() => {
+      wx.showToast({ title: '订单创建成功', icon: 'success' })
+      this.setData({ orderNo: '', partName: '', totalQty: '', processOptions: PRESET_PROCESSES.map(name => ({ name: name, active: false })), selectedText: '', customProcess: '', submitting: false })
+      setTimeout(() => wx.navigateBack(), 1000)
+    }).catch(err => {
+      console.error(err)
+      wx.showToast({ title: '创建失败', icon: 'error' })
+      this.setData({ submitting: false })
+    })
+  }
+})

@@ -1,0 +1,63 @@
+<view class="page">
+  <view class="header">
+    <text class="section-title">刀具库</text>
+ <view wx:if="{{canTools}}" class="header-btns">
+      <view class="header-btn" bindtap="goManage">添加</view>
+    </view>
+  </view>
+
+  <!-- 快捷操作：与订单模块统一 -->
+  <view class="quick-actions" style="margin-bottom:20px" wx:if="{{canTools}}">
+    <view class="action-card" bindtap="goApproveTab" data-tab="pending">
+      <image class="action-icon-img" src="/images/icons/approve.png" mode="aspectFit" /><text>待审批</text>
+    </view>
+    <view class="action-card" bindtap="goApproveTab" data-tab="return">
+      <image class="action-icon-img" src="/images/icons/inventory.png" mode="aspectFit" /><text>借用归还</text>
+    </view>
+    <view class="action-card" bindtap="goApproveTab" data-tab="history">
+      <image class="action-icon-img" src="/images/icons/history.png" mode="aspectFit" /><text>审核历史</text>
+    </view>
+  </view>
+  <view class="quick-actions" style="margin-bottom:20px" wx:if="{{!isAdmin || work}}">
+    <view class="action-card" bindtap="goClaim">
+      <image class="action-icon-img" src="/images/icons/claim.png" mode="aspectFit" /><text>领用</text>
+    </view>
+    <view class="action-card" bindtap="goMyClaims">
+      <image class="action-icon-img" src="/images/icons/record.png" mode="aspectFit" /><text>我的申领</text>
+    </view>
+  </view>
+
+  <view class="search-bar">
+    <input placeholder="搜索刀具名称/编号" bindinput="onSearch" />
+  </view>
+
+  <view class="loading" wx:if="{{loading}}">加载中...</view>
+
+  <view class="stats" wx:if="{{!loading}}">
+    <view class="stat-card"><text class="num">{{stats.total}}</text><text>总品种</text></view>
+    <view class="stat-card"><text class="num warn">{{stats.lowStock}}</text><text>低于安全库存</text></view>
+    <view class="stat-card"><text class="num">{{stats.inStock}}</text><text>库存充足</text></view>
+  </view>
+
+  <view class="card-list">
+    <view class="card" wx:for="{{filteredList}}" wx:key="code" bindtap="goDetail" data-id="{{item._id}}">
+      <view class="card-row">
+        <text class="card-title">{{item.name}}</text>
+        <text class="tag {{item.stock > item.safe_stock ? 'tag-green' : 'tag-red'}}">库存 {{item.stock}}{{item.unit}}</text>
+      </view>
+      <view class="card-row">
+        <text class="card-sub">{{item.code}} | {{item.spec}}</text>
+        <text class="card-sub">{{item.location}}</text>
+      </view>
+      <view class="tag-row" wx:if="{{item.canClaim || item.canBorrow || item.canExchange}}">
+        <text class="mini-tag tag-green" wx:if="{{item.canClaim}}">可申领</text>
+        <text class="mini-tag tag-blue" wx:if="{{item.canBorrow}}">可借用</text>
+        <text class="mini-tag tag-orange" wx:if="{{item.canExchange}}">可换新</text>
+      </view>
+    </view>
+  </view>
+  <view class="empty" wx:if="{{!loading && filteredList.length == 0}}">暂无刀具数据</view>
+  <view class="load-more" wx:if="{{!loading && loadingMore}}">加载中...</view>
+  <view class="load-more" wx:if="{{!loading && !loadingMore && hasMore}}">上拉加载更多</view>
+  <view class="load-more" wx:if="{{!loading && !loadingMore && !hasMore && filteredList.length > 0}}">已加载全部</view>
+</view>

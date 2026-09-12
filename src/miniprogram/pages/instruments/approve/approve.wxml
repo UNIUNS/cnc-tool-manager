@@ -1,0 +1,54 @@
+<view class="page">
+  <view class="view" wx:if="{{noPermission}}" style="text-align:center;padding:60px 20px;">
+    <text style="font-size:48px;display:block;margin-bottom:16px;">🔒</text>
+    <text style="font-size:16px;color:#888;">无访问权限</text>
+    <text style="font-size:13px;color:#aaa;display:block;margin-top:8px;">此页面仅限管理员访问</text>
+  </view>
+
+  <block wx:else>
+    <view class="header">
+      <text class="section-title">仪器借用审批</text>
+    </view>
+
+    <view class="filter-tabs">
+      <button wx:for="{{tabs}}" wx:key="key" class="sm-btn {{tab == item.key ? 'filter-active' : 'filter-inactive'}}" bindtap="onTabChange" data-tab="{{item.key}}">{{item.label}}</button>
+    </view>
+
+    <view class="loading" wx:if="{{loading}}">加载中...</view>
+
+    <view class="card-list">
+      <view class="card" wx:for="{{list}}" wx:key="_id">
+        <view class="card-row">
+          <text class="card-title">{{item.instrumentName}}</text>
+          <text class="tag {{item.statusText == '待审批' ? 'tag-orange' : item.statusText == '已借出' || item.statusText == '待确认归还' ? 'tag-blue' : item.statusText == '已归还' ? 'tag-green' : 'tag-red'}}">{{item.statusText}}</text>
+        </view>
+        <view class="card-row">
+          <text class="card-sub">编号: {{item.instrumentCode}} | 借用人: {{item.userName}}</text>
+        </view>
+        <view class="card-row" wx:if="{{item.purpose}}">
+          <text class="card-sub">用途: {{item.purpose}}</text>
+        </view>
+        <view class="card-row" wx:if="{{item.expectedReturn}}">
+          <text class="card-sub">预计归还: {{item.expectedReturn}}</text>
+        </view>
+        <view class="card-row" wx:if="{{item.rejectReason}}">
+          <text class="card-sub" style="color:#d32f2f;">拒绝原因: {{item.rejectReason}}</text>
+        </view>
+        <view class="card-row" wx:if="{{item.borrowDateText}}">
+          <text class="card-sub">借出日期: {{item.borrowDateText}}</text>
+        </view>
+        <view class="card-row" wx:if="{{item.returnDateText}}">
+          <text class="card-sub">归还日期: {{item.returnDateText}}</text>
+        </view>
+        <view class="card-row">
+          <text class="card-sub">申请时间: {{item.createdAtText}}</text>
+        </view>
+        <view class="card-actions" wx:if="{{tab == 'pending' || tab == 'return'}}" style="margin-top:8px;display:flex;gap:8px;justify-content:flex-end;">
+          <button class="btn-primary" wx:if="{{tab == 'pending'}}" bindtap="approve" data-id="{{item._id}}">通过</button>
+          <button class="btn-primary" wx:if="{{tab == 'return'}}" bindtap="confirmReturn" data-id="{{item._id}}">确认归还</button>
+        </view>
+      </view>
+    </view>
+    <view class="empty" wx:if="{{!loading && list.length == 0}}">{{tab == 'pending' ? '暂无待审批申请' : tab == 'return' ? '暂无待归还记录' : '暂无记录'}}</view>
+  </block>
+</view>

@@ -1,0 +1,40 @@
+.tab-bar {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 56px;
+  background: #ffffff;
+  border-top: 1px solid #e0e0e0;
+  z-index: 999;
+}
+.tab-bar-inner {
+  display: flex;
+  height: 100%;
+  align-items: stretch;
+}
+.tab-item {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  cursor: pointer;
+}
+.tab-text {
+  font-size: 17px;
+  font-weight: bold;
+  color: #999;
+}
+.tab-active .tab-text {
+  color: #1a73e8;
+}
+/* 竖向分隔线 */
+.tab-separator {
+  position: absolute;
+  left: 0;
+  top: 12px;
+  bottom: 12px;
+  width: 1px;
+  background: #e0e0e0;
+}

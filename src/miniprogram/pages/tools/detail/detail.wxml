@@ -1,0 +1,40 @@
+<view class="page">
+  <view class="loading" wx:if="{{loading}}">加载中...</view>
+  <view class="detail-card" wx:else>
+    <view class="detail-row"><text class="detail-label">刀具名称</text><text class="detail-value">{{tool.name}}</text></view>
+    <view class="detail-row"><text class="detail-label">刀具编号</text><text class="detail-value">{{tool.code}}</text></view>
+    <view class="detail-row"><text class="detail-label">规格型号</text><text class="detail-value">{{tool.spec}}</text></view>
+    <view class="detail-row">
+      <text class="detail-label">当前库存</text>
+      <text class="detail-value tag {{tool.stock > tool.safe_stock ? 'tag-green' : 'tag-red'}}">{{tool.stock}} {{tool.unit}}</text>
+    </view>
+    <view class="detail-row"><text class="detail-label">安全库存</text><text class="detail-value">{{tool.safe_stock}} {{tool.unit}}</text></view>
+    <view class="detail-row"><text class="detail-label">存放位置</text><text class="detail-value">{{tool.location}}</text></view>
+    <view class="detail-row" wx:if="{{claimTypeText}}"><text class="detail-label">领用方式</text><text class="detail-value">{{claimTypeText}}</text></view>
+  </view>
+
+ <view wx:if="{{!loading && canTools}}">
+    <button class="btn-primary btn-block" bindtap="goEdit">编辑刀具</button>
+    <button class="btn-danger btn-block" bindtap="deleteTool">删除刀具</button>
+    <button class="btn-neutral btn-block" style="margin-top:10px;" bindtap="genQR">生成二维码</button>
+  </view>
+ <view wx:if="{{!loading && (!isAdmin || work)}}">
+    <view wx:if="{{!isActive}}" style="background:#fce8e6;color:#d32f2f;border-radius:8px;padding:10px 12px;font-size:13px;margin-bottom:12px;">该刀具已停用，不可申领/借用</view>
+    <button wx:if="{{canClaim}}" class="btn-primary btn-block" bindtap="goClaim" data-type="claim">申领此刀具</button>
+    <button wx:if="{{canBorrow}}" class="btn-primary btn-block" bindtap="goClaim" data-type="borrow">借用此刀具</button>
+    <button wx:if="{{canExchange}}" class="btn-primary btn-block" bindtap="goClaim" data-type="exchange">以旧换新</button>
+  </view>
+
+  <!-- 二维码弹层 -->
+  <view wx:if="{{showQR}}" class="qr-mask" bindtap="closeQR">
+    <view class="qr-box" catchtap="noop">
+      <text class="qr-title">刀具二维码</text>
+      <image class="qr-img" src="{{qrUrl}}" mode="aspectFit" show-menu-by-longpress />
+      <text class="qr-tip">长按保存并打印，贴到刀具盒上。员工使用：打开小程序 → 首页右上角「扫一扫」→ 扫此码即可直达本刀具</text>
+      <view class="qr-btns">
+        <button class="qr-save" bindtap="saveQR">保存图片</button>
+        <button class="qr-close" bindtap="closeQR">关 闭</button>
+      </view>
+    </view>
+  </view>
+</view>

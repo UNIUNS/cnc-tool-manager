@@ -1,0 +1,40 @@
+<view class="page">
+  <view class="view" wx:if="{{noPermission}}" style="text-align:center;padding:60px 20px;">
+    <text style="font-size:48px;display:block;margin-bottom:16px;">🔒</text>
+    <text style="font-size:16px;color:#888;">无访问权限</text>
+    <text style="font-size:13px;color:#aaa;display:block;margin-top:8px;">此页面仅限管理员访问</text>
+  </view>
+
+  <block wx:else>
+    <view class="header">
+      <text class="section-title">审核历史</text>
+    </view>
+
+    <view class="filter-tabs" style="display:flex;gap:8px;margin-bottom:12px;">
+      <button bindtap="setFilter" data-status="all" class="sm-btn {{filterStatus == 'all' ? 'filter-active' : 'filter-inactive'}}">全部</button>
+      <button bindtap="setFilter" data-status="pending" class="sm-btn {{filterStatus == 'pending' ? 'filter-active' : 'filter-inactive'}}">待审核</button>
+      <button bindtap="setFilter" data-status="approved" class="sm-btn {{filterStatus == 'approved' ? 'filter-active' : 'filter-inactive'}}">已审核</button>
+    </view>
+
+    <view class="loading" wx:if="{{loading}}">加载中...</view>
+
+    <view class="card-list">
+      <view class="card" wx:for="{{list}}" wx:key="_id">
+        <view class="card-row">
+          <text class="card-title">{{item.order_no}}</text>
+          <text class="tag {{item.status == 'approved' ? 'tag-green' : 'tag-orange'}}">{{item.status == 'approved' ? '已审核' : '待审核'}}</text>
+        </view>
+        <view class="card-row"><text class="card-sub">员工: {{item.worker_name}} | 工序: {{item.process}}</text></view>
+<view class="card-row"><text class="card-sub">机台: {{item.machine_no}} | 班次: {{item.shift === 'night' ? '夜班' : '白班'}} | {{item.submit_date}}</text></view>
+        <view class="card-row"><text class="card-sub">完成: {{item.total_qty}}件 | 报废: {{item.scrap_qty}}件 | 合格: {{item.good_qty}}件</text></view>
+        <view class="card-row"><text class="card-sub">工时: {{item.work_hours}}h</text></view>
+        <view class="card-row" wx:if="{{item.remark}}"><text class="card-sub" style="color:#e65100;">备注: {{item.remark}}</text></view>
+        <view class="card-row" wx:if="{{item.approver}}"><text class="card-sub">审核人: {{item.approver}}</text></view>
+        <view class="photo-list" wx:if="{{item.photos && item.photos.length > 0}}">
+          <image class="thumb" wx:for="{{item.photos}}" wx:key="*this" src="{{item}}" mode="aspectFill" bindtap="previewImage" data-url="{{item}}" />
+        </view>
+      </view>
+    </view>
+    <view class="empty" wx:if="{{!loading && list.length == 0}}">暂无审核记录</view>
+  </block>
+</view>

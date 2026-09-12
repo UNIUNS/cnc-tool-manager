@@ -1,0 +1,54 @@
+<view class="page">
+  <view class="header">
+    <text class="section-title">测量仪器</text>
+ <view wx:if="{{canInstruments}}" class="header-btns">
+      <view class="header-btn" bindtap="goAdd">添加</view>
+    </view>
+  </view>
+
+  <!-- 快捷操作：与订单模块统一 -->
+  <view class="quick-actions" style="margin-bottom:20px" wx:if="{{canInstruments}}">
+    <view class="action-card" bindtap="goApproveTab" data-tab="pending">
+      <image class="action-icon-img" src="/images/icons/approve.png" mode="aspectFit" /><text>待审批</text>
+    </view>
+    <view class="action-card" bindtap="goApproveTab" data-tab="return">
+      <image class="action-icon-img" src="/images/icons/inventory.png" mode="aspectFit" /><text>待归还</text>
+    </view>
+    <view class="action-card" bindtap="goApproveTab" data-tab="all">
+      <image class="action-icon-img" src="/images/icons/history.png" mode="aspectFit" /><text>全部记录</text>
+    </view>
+  </view>
+  <view class="quick-actions" style="margin-bottom:20px" wx:if="{{!isAdmin || work}}">
+    <view class="action-card" bindtap="goBorrowList">
+      <image class="action-icon-img" src="/images/icons/claim.png" mode="aspectFit" /><text>借用</text>
+    </view>
+    <view class="action-card" bindtap="goMyRecords">
+      <image class="action-icon-img" src="/images/icons/record.png" mode="aspectFit" /><text>我的借用</text>
+    </view>
+  </view>
+
+  <view class="loading" wx:if="{{loading}}">加载中...</view>
+
+  <view class="card-list" id="instrument-list">
+    <view class="card" wx:for="{{list}}" wx:key="_id">
+      <view class="card-row">
+        <text class="card-title">{{item.name}}</text>
+        <text class="tag {{item.status == 'in' ? 'tag-green' : item.status == 'out' ? 'tag-red' : 'tag-orange'}}">{{item.statusText}}</text>
+      </view>
+      <view class="card-row">
+        <text class="card-sub">{{item.code}} | {{item.spec}}</text>
+      </view>
+      <view class="card-row" wx:if="{{item.borrowerText}}">
+        <text class="card-sub">借用人: {{item.borrowerText}}</text>
+      </view>
+      <view class="card-actions" style="margin-top:8px;display:flex;gap:8px;justify-content:flex-end;">
+ <button class="btn-primary" wx:if="{{(!isAdmin || work) && item.status == 'in'}}" bindtap="goBorrow" data-id="{{item._id}}">借用</button>
+ <button class="btn-primary" wx:if="{{canInstruments}}" bindtap="goEdit" data-id="{{item._id}}">编辑</button>
+      </view>
+    </view>
+  </view>
+  <view class="empty" wx:if="{{!loading && list.length == 0}}">暂无仪器数据</view>
+  <view class="load-more" wx:if="{{!loading && loadingMore}}">加载中...</view>
+  <view class="load-more" wx:if="{{!loading && !loadingMore && hasMore}}">上拉加载更多</view>
+  <view class="load-more" wx:if="{{!loading && !loadingMore && !hasMore && list.length > 0}}">已加载全部</view>
+</view>

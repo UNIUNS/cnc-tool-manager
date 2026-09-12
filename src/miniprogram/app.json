@@ -1,0 +1,71 @@
+{
+  "pages": [
+    "pages/index/index",
+    "pages/login/login",
+    "pages/profile/profile",
+    "pages/scan/scan",
+    "pages/admin/users/users",
+    "pages/tools/tools",
+    "pages/tools/manage/manage",
+    "pages/tools/claim/claim",
+    "pages/tools/approve/approve",
+    "pages/tools/inventory/inventory",
+    "pages/tools/detail/detail",
+    "pages/tools/my-claims/my-claims",
+    "pages/orders/orders",
+    "pages/orders/detail/detail",
+    "pages/orders/edit/edit",
+    "pages/orders/create/create",
+    "pages/orders/import/import",
+    "pages/orders/submit/submit",
+    "pages/orders/history/history",
+    "pages/orders/approve/approve",
+    "pages/orders/review-history/review-history",
+    "pages/leaves/leaves",
+    "pages/leaves/create/create",
+    "pages/instruments/instruments",
+    "pages/instruments/borrow/borrow",
+    "pages/instruments/manage/manage",
+    "pages/instruments/approve/approve",
+    "pages/instruments/my-records/my-records",
+    "pages/mine/mine"
+  ],
+  "window": {
+    "navigationBarTitleText": "CNC 加工记录本",
+    "navigationBarBackgroundColor": "#1a73e8",
+    "navigationBarTextStyle": "white"
+    ,"resizable": true
+  },
+  "tabBar": {
+    "color": "#999",
+    "selectedColor": "#1a73e8",
+    "list": [
+      {
+        "pagePath": "pages/index/index",
+        "text": "首页"
+      },
+      {
+        "pagePath": "pages/tools/tools",
+        "text": "刀具"
+      },
+      {
+        "pagePath": "pages/orders/orders",
+        "text": "订单"
+      },
+      {
+        "pagePath": "pages/instruments/instruments",
+        "text": "仪器"
+      },
+      {
+        "pagePath": "pages/mine/mine",
+        "text": "我的"
+      }
+    ],
+    "custom": true,
+    "borderStyle": "white"
+  },
+  "cloud": true,
+  "style": "v2",
+  "sitemapLocation": "sitemap.json",
+  "lazyCodeLoading": "requiredComponents"
+}

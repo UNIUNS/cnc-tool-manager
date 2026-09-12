@@ -1,0 +1,222 @@
+const cloud = require('wx-server-sdk')
+cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV })
+const db = cloud.database()
+
+// 权限判断：super_admin 全模块；admin 按 modules 字段；worker 无权限
+function canModule(user, mod) {
+  if (!user) return false
+  if (user.role === 'super_admin') return true
+  if (user.role !== 'admin') return false
+  const m = user.modules || {}
+  return !!m[mod]
+}
+
+// 订阅消息模板与 key（与 worker_submission 保持一致）
+const TEMPLATE_RESULT_NOTICE = 'S8S96Qt5poPN1LYdyqIrkr4b9aeLML4BkmDaA_kA36I'
+const KEY_RESULT = { thing: 'thing1', content: 'thing2', teacher: 'name3', time: 'time4', status: 'phrase13' }
+const MINI_STATE = 'formal'
+
+exports.main = async (event) => {
+  const { action, recordId, rejectReason, status } = event
+  const { OPENID } = cloud.getWXContext()
+
+  // 校验管理员身份
+  const userRes = await db.collection('users').where({ openid: OPENID }).get()
+  const user = userRes.data[0]
+  if (!canModule(user, 'instruments')) {
+    throw new Error('无仪器管理权限')
+  }
+
+  // 列表：pending=待审批借用 / return=待确认归还 / all=全部记录
+  if (action === 'list') {
+    let where
+    if (status === 'return') {
+      where = { status: 'approved', returnStatus: db.command.in(['out', 'return_requested']) }
+    } else if (status === 'all') {
+      where = {}
+    } else {
+      where = { status: 'pending' }
+    }
+    const res = await db.collection('instrument_records')
+      .where(where)
+      .orderBy('createdAt', 'desc')
+      .limit(100)
+      .get()
+    return { list: res.data }
+  }
+
+  // 审批通过：标记仪器已借出（幂等：已通过直接返回，不重复改仪器）
+  if (action === 'approve') {
+    const recRes = await db.collection('instrument_records').doc(recordId).get()
+    const rec = recRes.data
+    if (!rec) throw new Error('借用记录不存在')
+    if (rec.status === 'approved') return { success: true, already: true }
+    if (rec.status === 'rejected') throw new Error('该申请已拒绝，无法通过')
+
+    const instRes = await db.collection('instruments').doc(rec.instrumentId).get()
+    const inst = instRes.data
+    if (!inst) throw new Error('仪器不存在')
+    if (inst.status !== 'in') throw new Error('该仪器当前不可借出')
+
+    await db.collection('instruments').doc(rec.instrumentId).update({
+      data: { status: 'out' }
+    })
+    await db.collection('instrument_records').doc(recordId).update({
+      data: {
+        status: 'approved',
+        returnStatus: 'out',
+        borrowDate: db.serverDate(),
+        approvedAt: db.serverDate(),
+        approver: user.name || user.nickName || '管理员'
+      }
+    })
+
+    // 通知员工审批结果（订阅消息：静默降级）
+    try {
+      await sendSubscribe(rec._openid, TEMPLATE_RESULT_NOTICE, {
+        [KEY_RESULT.thing]: { value: cut('仪器借用审批', 20) },
+        [KEY_RESULT.content]: { value: cut('已通过：' + rec.instrumentName, 20) },
+        [KEY_RESULT.teacher]: { value: cut((user.name || user.nickName) || '管理员', 10) },
+        [KEY_RESULT.time]: { value: nowTime() },
+        [KEY_RESULT.status]: { value: '已通过' }
+      }, 'pages/instruments/my-records/my-records')
+    } catch (e) {
+      console.warn('通知员工订阅消息失败', e.message || e)
+    }
+    return { success: true }
+  }
+
+  // 拒绝借用申请（幂等：已拒绝直接返回）
+  if (action === 'reject') {
+    const recRes = await db.collection('instrument_records').doc(recordId).get()
+    const rec = recRes.data
+    if (!rec) throw new Error('借用记录不存在')
+    if (rec.status === 'rejected') return { success: true, already: true }
+    if (rec.status === 'approved') throw new Error('该申请已通过，无法拒绝')
+
+    await db.collection('instrument_records').doc(recordId).update({
+      data: {
+        status: 'rejected',
+        rejectReason: rejectReason || '',
+        rejectedAt: db.serverDate(),
+        approver: user.name || user.nickName || '管理员'
+      }
+    })
+
+    // 通知员工审批结果（订阅消息：静默降级）
+    try {
+      await sendSubscribe(rec._openid, TEMPLATE_RESULT_NOTICE, {
+        [KEY_RESULT.thing]: { value: cut('仪器借用审批', 20) },
+        [KEY_RESULT.content]: { value: cut('已拒绝：' + (rejectReason || rec.instrumentName), 20) },
+        [KEY_RESULT.teacher]: { value: cut((user.name || user.nickName) || '管理员', 10) },
+        [KEY_RESULT.time]: { value: nowTime() },
+        [KEY_RESULT.status]: { value: '已拒绝' }
+      }, 'pages/instruments/my-records/my-records')
+    } catch (e) {
+      console.warn('通知员工订阅消息失败', e.message || e)
+    }
+    return { success: true }
+  }
+
+  // 确认归还：仪器回库（幂等：已归还直接返回）
+  if (action === 'confirmReturn') {
+    const recRes = await db.collection('instrument_records').doc(recordId).get()
+    const rec = recRes.data
+    if (!rec) throw new Error('借用记录不存在')
+    if (rec.returnStatus === 'returned') return { success: true, already: true }
+    if (rec.status !== 'approved' || (rec.returnStatus !== 'out' && rec.returnStatus !== 'return_requested')) {
+      throw new Error('该记录不处于待归还状态')
+    }
+
+    const instRes = await db.collection('instruments').doc(rec.instrumentId).get()
+    const inst = instRes.data
+    if (!inst) throw new Error('仪器不存在')
+
+    await db.collection('instruments').doc(rec.instrumentId).update({
+      data: { status: 'in' }
+    })
+    await db.collection('instrument_records').doc(recordId).update({
+      data: {
+        returnStatus: 'returned',
+        returnDate: db.serverDate(),
+        returnedAt: db.serverDate(),
+        returnedBy: user.name || user.nickName || '管理员'
+      }
+    })
+
+    // 通知员工归还已确认（订阅消息：静默降级）
+    try {
+      await sendSubscribe(rec._openid, TEMPLATE_RESULT_NOTICE, {
+        [KEY_RESULT.thing]: { value: cut('仪器归还确认', 20) },
+        [KEY_RESULT.content]: { value: cut('已归还：' + rec.instrumentName, 20) },
+        [KEY_RESULT.teacher]: { value: cut((user.name || user.nickName) || '管理员', 10) },
+        [KEY_RESULT.time]: { value: nowTime() },
+        [KEY_RESULT.status]: { value: '已归还' }
+      }, 'pages/instruments/my-records/my-records')
+    } catch (e) {
+      console.warn('通知员工订阅消息失败', e.message || e)
+    }
+    return { success: true }
+  }
+
+  // 仪器新增/修改（服务端写库，绕开前端权限限制）
+  if (action === 'saveInstrument') {
+    const t = event.instrument || {}
+    const code = String(t.code || '').trim()
+    const name = String(t.name || '').trim()
+    if (!code) throw new Error('请输入仪器编号')
+    if (!name) throw new Error('请输入仪器名称')
+    const status = ['in', 'calibrating', 'scrap'].indexOf(t.status) > -1 ? t.status : 'in'
+
+    const data = {
+      code: code,
+      name: name,
+      spec: String(t.spec || ''),
+      status: status,
+      updated_at: db.serverDate()
+    }
+
+    if (event.instrumentId) {
+      await db.collection('instruments').doc(event.instrumentId).update({ data })
+      return { success: true, id: event.instrumentId }
+    }
+    const addRes = await db.collection('instruments').add({
+      data: Object.assign({ created_at: db.serverDate() }, data)
+    })
+    return { success: true, id: addRes._id }
+  }
+
+  throw new Error('未知操作')
+}
+
+function pad2(n) { return String(n).padStart(2, '0') }
+
+function nowTime() {
+  const d = new Date(Date.now() + 8 * 3600 * 1000)
+  return pad2(d.getUTCHours()) + ':' + pad2(d.getUTCMinutes())
+}
+
+function cut(v, n) { return String(v || '').slice(0, n) }
+
+// 发送订阅消息：未授权/额度用完/格式问题都静默降级，不影响业务；formal 失败自动降级 trial
+async function sendSubscribe(openid, templateId, data, page) {
+  if (!openid || !templateId) return
+  const states = MINI_STATE === 'formal' ? ['formal', 'trial'] : [MINI_STATE]
+  let lastErr = null
+  for (const state of states) {
+    try {
+      await cloud.openapi.subscribeMessage.send({
+        touser: openid,
+        templateId: templateId,
+        page: page || 'pages/index/index',
+        miniprogramState: state,
+        data: data
+      })
+      return
+    } catch (e) {
+      lastErr = e
+      console.warn('订阅消息发送失败', state, openid, templateId, e.errMsg || e.message || e)
+    }
+  }
+  if (lastErr) throw lastErr
+}

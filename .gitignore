@@ -1,0 +1,36 @@
+# ---------- 依赖 ----------
+node_modules/
+.npm/
+.pnpm-store/
+
+# ---------- 微信开发者工具本地配置（含本机绝对路径，不提交） ----------
+project.private.config.json
+
+# ---------- 敏感信息 / 本地环境 ----------
+.env
+.env.*
+*.local
+*.pem
+*.key
+
+# ---------- 系统文件 ----------
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ---------- 编辑器 ----------
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# ---------- 日志与临时文件 ----------
+*.log
+npm-debug.log*
+_tmp_*
+*.tmp
+
+# ---------- 构建产物 ----------
+dist/
+build/

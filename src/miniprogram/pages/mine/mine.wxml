@@ -1,0 +1,49 @@
+<view class="page">
+  <view class="user-card">
+    <image wx:if="{{avatarUrl}}" class="avatar-img" src="{{avatarUrl}}" mode="aspectFill" />
+    <view wx:else class="avatar">我</view>
+    <view class="user-info">
+      <text class="user-name">{{userName}}</text>
+      <view class="user-id-role">
+        <text class="user-role">{{roleName}}</text>
+        <text class="user-id" wx:if="{{employeeNo}}">工号：{{employeeNo}}</text>
+      </view>
+    </view>
+  </view>
+
+  <!-- 预览员工视角横幅 -->
+  <view class="preview-banner" wx:if="{{previewing}}">
+    <text class="preview-text">员工视角预览中 · 不会影响真实权限</text>
+    <text class="preview-exit" bindtap="exitPreview">退出预览</text>
+  </view>
+
+
+  <!-- 账号：个人资料（改头像/姓名/工号） -->
+  <view class="menu-group">
+    <text class="menu-group-title">账号</text>
+    <view class="menu-item" bindtap="goProfile"><text>个人资料</text><text class="arrow">></text></view>
+  </view>
+  <!-- 员工菜单（仅保留首页没有的功能） -->
+  <!-- 申请与记录：员工显示全部；无模块权限的管理员显示只读入口（有权限的管理员走上方管理菜单） -->
+  <view class="menu-group">
+    <text class="menu-group-title">申请与记录</text>
+    <view class="menu-item" wx:if="{{!canTools}}" bindtap="goMyClaims"><text>我的申领记录</text><text class="arrow">></text></view>
+    <view class="menu-item" wx:if="{{!canLeaves}}" bindtap="goLeaves"><text>请假登记</text><text class="arrow">></text></view>
+  </view>
+
+  <!-- 管理员菜单（仅保留首页没有的功能） -->
+  <view class="menu-group" wx:if="{{isAdmin}}">
+    <text class="menu-group-title">管理功能</text>
+    <view class="menu-item" wx:if="{{isSuperAdmin}}" bindtap="goUsers"><text>员工管理</text><text class="arrow">></text></view>
+    <view class="menu-item" bindtap="goPreview"><text>预览员工视角</text><text class="arrow">></text></view>
+    <view class="menu-item" wx:if="{{canOrders}}" bindtap="goReviewHistory"><text>审核历史</text><text class="arrow">></text></view>
+    <view class="menu-item" wx:if="{{canTools}}" bindtap="goToolManage"><text>刀具管理</text><text class="arrow">></text></view>
+    <view class="menu-item" wx:if="{{canTools}}" bindtap="goToolApprove"><text>申领审批</text><text class="arrow">></text></view>
+    <view class="menu-item" wx:if="{{canLeaves}}" bindtap="goLeaveManage"><text>请假管理</text><text class="arrow">></text></view>
+    <view class="menu-item" wx:if="{{canInstruments}}" bindtap="goInstrumentManage"><text>仪器管理</text><text class="arrow">></text></view>
+    <view class="menu-item" wx:if="{{canOrders}}" bindtap="goExport"><text>导出报表</text><text class="arrow">></text></view>
+    <view class="menu-item" wx:if="{{isSuperAdmin}}" bindtap="onBackup"><text>数据备份</text><text class="arrow">></text></view>
+  </view>
+
+  <button class="logout-btn" bindtap="logout">退出登录</button>
+</view>

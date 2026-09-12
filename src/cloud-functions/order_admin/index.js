@@ -1,0 +1,116 @@
+const cloud = require('wx-server-sdk')
+cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV })
+const db = cloud.database()
+
+// 权限判断：super_admin 全模块；admin 按 modules 字段；worker 无权限
+function canModule(user, mod) {
+  if (!user) return false
+  if (user.role === 'super_admin') return true
+  if (user.role !== 'admin') return false
+  const m = user.modules || {}
+  return !!m[mod]
+}
+
+// 管理员订单状态操作：complete 标记完成 / close 关闭 / reopen 重新打开
+// 状态机：active →(complete/close) completed/closed →(reopen) active
+// 幂等：对已是目标状态的订单重复操作直接返回，不做多余写入
+const RULES = {
+  complete: { from: 'active', to: 'completed', stamp: 'completed_at', by: 'completed_by' },
+  close: { from: 'active', to: 'closed', stamp: 'closed_at', by: 'closed_by' },
+  reopen: { from: ['completed', 'closed'], to: 'active', stamp: '', by: 'reopened_by' }
+}
+
+exports.main = async (event) => {
+  const { action, id } = event
+  const { OPENID } = cloud.getWXContext()
+
+  // 校验管理员身份
+  const userRes = await db.collection('users').where({ openid: OPENID }).get()
+  const user = userRes.data[0]
+  if (!canModule(user, 'orders')) {
+    throw new Error('无订单管理权限')
+  }
+
+  // 批量设置订单工序（导入的订单没有 _openid，必须走云函数）
+  if (action === 'setProcesses') {
+    const { ids, processes } = event
+    if (!Array.isArray(ids) || ids.length === 0) throw new Error('请选择订单')
+    if (!Array.isArray(processes) || processes.length === 0) throw new Error('请选择工序')
+    const clean = []
+    for (const p of processes) {
+      const name = String(p || '').trim()
+      if (!name || name.indexOf('+') >= 0) continue
+      if (clean.indexOf(name) === -1) clean.push(name)
+    }
+    if (clean.length === 0) throw new Error('工序无效')
+    for (const id of ids) {
+      await db.collection('orders').doc(id).update({ data: { processes: clean, processes_set_by: user.name || user.nickName || '管理员', processes_set_at: db.serverDate() } })
+    }
+    return { success: true, count: ids.length }
+  }
+  if (!id) throw new Error('缺少订单ID')
+
+  // 修改单个订单信息（订单号 order_no 锁死不可改；留痕 updated_by/updated_at）
+  if (action === 'updateOrder') {
+    if (!id) throw new Error('缺少订单ID')
+    const recRes = await db.collection('orders').doc(id).get()
+    const rec = recRes.data
+    if (!rec) throw new Error('订单不存在')
+
+    const data = {}
+    const allowed = ['part_name', 'drawing_no', 'total_qty', 'unit', 'process_requirement', 'processes', 'due_date', 'remark', 'customer_code']
+    for (const k of allowed) {
+      if (event[k] !== undefined) data[k] = event[k]
+    }
+    if (Object.keys(data).length === 0) throw new Error('没有需要修改的字段')
+
+    // 需求数量：>=1 且 >= 已通过合格数（防改小把已做的产量改没了）
+    if (data.total_qty !== undefined) {
+      const t = parseInt(data.total_qty, 10)
+      if (!t || t < 1) throw new Error('需求数量无效')
+      const approvedRes = await db.collection('worker_submissions').where({ order_no: rec.order_no, status: 'approved' }).limit(1000).get()
+      let approvedGood = 0
+      approvedRes.data.forEach(function (r) { approvedGood += r.good_qty || 0 })
+      if (t < approvedGood) throw new Error('需求数量不能小于已审核通过的合格数（' + approvedGood + ' 件），请先核实')
+      data.total_qty = t
+    }
+
+    // 工序：非空、去重、不能含 +（与批量设置同规则）
+    if (data.processes !== undefined) {
+      if (!Array.isArray(data.processes) || data.processes.length === 0) throw new Error('请至少设置一个工序')
+      const clean = []
+      for (const p of data.processes) {
+        const name = String(p || '').trim()
+        if (!name || name.indexOf('+') >= 0) continue
+        if (clean.indexOf(name) === -1) clean.push(name)
+      }
+      if (clean.length === 0) throw new Error('工序无效')
+      data.processes = clean
+    }
+
+    data.updated_by = user.name || user.nickName || '管理员'
+    data.updated_at = db.serverDate()
+    await db.collection('orders').doc(id).update({ data: data })
+    return { success: true }
+  }
+
+
+  const rule = RULES[action]
+  if (!rule) throw new Error('未知操作')
+
+  const recRes = await db.collection('orders').doc(id).get()
+  const rec = recRes.data
+  if (!rec) throw new Error('订单不存在')
+
+  const fromList = Array.isArray(rule.from) ? rule.from : [rule.from]
+  if (rec.status === rule.to) return { success: true, already: true }
+  if (fromList.indexOf(rec.status) === -1) {
+    throw new Error('订单当前状态不允许该操作')
+  }
+
+  const data = { status: rule.to }
+  if (rule.stamp) data[rule.stamp] = db.serverDate()
+  if (rule.by) data[rule.by] = user.name || user.nickName || '管理员'
+  await db.collection('orders').doc(id).update({ data: data })
+  return { success: true, status: rule.to }
+}

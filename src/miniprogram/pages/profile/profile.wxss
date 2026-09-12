@@ -1,0 +1,7 @@
+/* pages/profile/profile.wxss */
+.profile-avatar-row { display: flex; flex-direction: column; align-items: center; }
+.avatar-picker { width: 88px; height: 88px; border-radius: 50%; padding: 0; background: #f1f3f4; border: 1px dashed #bbb; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.avatar-picker::after { border: none; }
+.avatar-preview { width: 88px; height: 88px; border-radius: 50%; }
+.avatar-placeholder { font-size: 12px; color: #999; text-align: center; }
+.tip { display: block; margin-top: 6px; font-size: 12px; color: #999; text-align: center; }

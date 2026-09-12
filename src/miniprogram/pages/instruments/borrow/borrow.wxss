@@ -1,0 +1,2 @@
+/* pages/instruments/borrow/borrow.wxss */
+.placeholder { color: #999; }

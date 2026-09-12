@@ -1,0 +1,69 @@
+<view class='page'>
+  <view class='form'>
+
+    <view class='form-item'>
+      <text class='label'>选择订单号 *</text>
+      <picker mode='selector' range='{{orderList}}' range-key='order_no' bindchange='onOrderChange'>
+        <view class='picker'>{{selectedOrder.order_no || '请选择订单'}}</view>
+      </picker>
+    </view>
+
+    <view class='form-item'>
+      <text class='label'>工序 *</text>
+      <picker mode='selector' range='{{processOptions}}' range-key='name' bindchange='onProcessChange'>
+        <view class='picker'>{{selectedProcessText || '请选择工序'}}</view>
+      </picker>
+      <text wx:if='{{needProcess}}' style='color:#e65100;font-size:12px;display:block;margin-top:4px;'>该订单未设置工序，请联系管理员先设置工序</text>
+    </view>
+
+    <view class='form-item'>
+      <text class='label'>机台号 *</text>
+      <picker mode='selector' range='{{machineList}}' bindchange='onMachineChange'>
+        <view class='picker'>{{selectedMachine || '请选择机台'}}</view>
+      </picker>
+    </view>
+
+    <view class='form-item'>
+      <text class='label'>完成数量 *</text>
+      <input type='number' value='{{totalQty}}' bindinput='onTotalQtyInput' placeholder='请输入' />
+    </view>
+
+    <view class='form-item'>
+      <text class='label'>报废数量</text>
+      <input type='number' value='{{scrapQty}}' bindinput='onScrapQtyInput' placeholder='员工自检发现的报废数' />
+    </view>
+
+    <view class='form-item'>
+      <text class='label'>实际工时（小时）*</text>
+      <input type='digit' value='{{workHours}}' bindinput='onWorkHoursInput' placeholder='例如 2.5' />
+    </view>
+
+    <view class='form-item'>
+      <text class='label'>班次</text>
+      <view class='shift-group'>
+        <view class="shift-option {{shift === 'day' ? 'shift-active' : ''}}" bindtap='onShiftChange' data-shift='day'>白班</view>
+        <view class="shift-option {{shift === 'night' ? 'shift-active' : ''}}" bindtap='onShiftChange' data-shift='night'>夜班</view>
+      </view>
+    </view>
+
+    <view class='form-item'>
+      <text class='label'>备注（选填）</text>
+      <textarea value='{{remark}}' bindinput='onRemarkInput' placeholder='如：本批需转铣床精孔/夹位/倒角反修等工艺说明' maxlength='200' style='width:100%;box-sizing:border-box;border:1px solid #ddd;border-radius:8px;height:80px;padding:10px 12px;font-size:15px;line-height:1.5;' />
+    </view>
+
+    <view class='form-item'>
+      <text class='label'>拍照上传（可选）</text>
+      <view class='photo-upload' bindtap='chooseImage'>
+        <view class='photo-preview' wx:for='{{photos}}' wx:key='*this'>
+          <image class='photo-img' src='{{item}}' mode='aspectFill' />
+          <text class='photo-del' bindtap='delPhoto' data-index='{{index}}'>&times;</text>
+        </view>
+        <view class='photo-add' wx:if='{{photos.length < 4}}'>+</view>
+      </view>
+    </view>
+
+    <button class='submit-btn' bindtap='submitForm' disabled='{{submitting || needProcess}}'>
+      {{submitting ? '提交中...' : '提交工作记录'}}
+    </button>
+  </view>
+</view>

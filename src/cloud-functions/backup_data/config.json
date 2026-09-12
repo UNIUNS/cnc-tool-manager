@@ -1,0 +1,9 @@
+{
+  "triggers": [
+    {
+      "name": "backup_weekly",
+      "type": "timer",
+      "config": "0 0 3 * * 1 *"
+    }
+  ]
+}

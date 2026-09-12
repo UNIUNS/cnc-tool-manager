@@ -1,0 +1,88 @@
+<view class="page">
+  <view class="header">
+    <text class="section-title">订单管理</text>
+    <!-- 管理员批量导入按钮 -->
+ <view wx:if="{{canOrders}}" class="header-btn" bindtap="goImport">批量导入</view>
+  </view>
+
+  <!-- 员工看到：提交记录 + 我的记录 -->
+ <view class="quick-actions" style="margin-bottom:20px" wx:if="{{!isAdmin || work}}">
+    <view class="action-card" bindtap="goSubmit">
+      <image class="action-icon-img" src="/images/icons/record.png" mode="aspectFit" /><text>工作记录</text>
+    </view>
+    <view class="action-card" bindtap="goHistory">
+      <image class="action-icon-img" src="/images/icons/history.png" mode="aspectFit" /><text>我的记录</text>
+    </view>
+  </view>
+
+  <!-- 管理员看到：审核 + 审核历史 + 创建订单 -->
+ <view class="quick-actions" style="margin-bottom:20px" wx:if="{{canOrders}}">
+    <view class="action-card" bindtap="goCreateOrder">
+      <image class="action-icon-img" src="/images/icons/new-order.png" mode="aspectFit" /><text>创建订单</text>
+    </view>
+    <view class="action-card" bindtap="goApprove">
+      <image class="action-icon-img" src="/images/icons/approve.png" mode="aspectFit" /><text>待审核</text>
+    </view>
+    <view class="action-card" bindtap="goReviewHistory">
+      <image class="action-icon-img" src="/images/icons/history.png" mode="aspectFit" /><text>审核历史</text>
+    </view>
+  </view>
+
+  <text class="section-title">订单列表</text>
+  <view class="search-bar">
+    <input placeholder="搜索订单号/工件名称" bindinput="onSearch" />
+  </view>
+
+  <!-- 管理员状态筛选（含历史订单） -->
+ <view class="filter-tabs" wx:if="{{canOrders}}" style="display:flex;gap:8px;margin-bottom:12px;">
+    <button class="sm-btn {{filterStatus == 'all' ? 'filter-active' : 'filter-inactive'}}" bindtap="onFilterTap" data-status="all">全部</button>
+    <button class="sm-btn {{filterStatus == 'active' ? 'filter-active' : 'filter-inactive'}}" bindtap="onFilterTap" data-status="active">进行中</button>
+    <button class="sm-btn {{filterStatus == 'completed' ? 'filter-active' : 'filter-inactive'}}" bindtap="onFilterTap" data-status="completed">已完成</button>
+    <button class="sm-btn {{filterStatus == 'closed' ? 'filter-active' : 'filter-inactive'}}" bindtap="onFilterTap" data-status="closed">已关闭</button>
+  </view>
+
+  <!-- 批量设置工序入口 -->
+ <view wx:if="{{canOrders}}" style="display:flex;align-items:center;gap:10px;margin-bottom:10px;">
+    <view class="header-btn" bindtap="toggleBatchMode">{{batchMode ? '退出批量设置' : '批量设置工序'}}</view>
+    <text wx:if="{{batchMode}}" style="font-size:13px;color:#555;">已选 {{selectedIds.length}} 个订单</text>
+  </view>
+
+  <!-- 批量设置工序面板 -->
+  <view wx:if="{{batchMode}}" style="background:#f8f9fa;border:1px solid #e0e0e0;border-radius:10px;padding:12px;margin-bottom:12px;">
+    <text style="font-size:13px;color:#333;display:block;margin-bottom:6px;">为勾选的订单设置工序（点击标签选择，可添加自定义）</text>
+    <view>
+      <view wx:for="{{processOptions}}" wx:key="name" bindtap="toggleBatchProcess" data-name="{{item.name}}" style="display:inline-block;padding:5px 12px;border-radius:12px;margin:3px;font-size:12px;{{item.active ? 'background:#1976d2;color:#fff;' : 'background:#fff;color:#555;border:1px solid #ccc;'}}">{{item.name}}</view>
+    </view>
+    <view style="display:flex;gap:8px;margin-top:8px;">
+      <input style="flex:1;min-width:0;border:1px solid #ddd;border-radius:6px;height:30px;padding:0 8px;font-size:13px;background:#fff;box-sizing:border-box;" value="{{customProcess}}" bindinput="onBatchCustomInput" placeholder="自定义工序名（如 钻孔）" />
+      <view class="header-btn" style="flex-shrink:0;padding:0 12px;font-size:12px;" bindtap="addBatchCustomProcess">添加</view>
+    </view>
+    <view style="display:flex;gap:8px;margin-top:10px;align-items:center;">
+      <text style="font-size:12px;color:#666;flex:1;padding-left:9px;">已选工序：{{batchSelectedText || '（未选择）'}}</text>
+      <button class="btn-primary" bindtap="applyBatchProcesses" style="height:36px;line-height:36px;font-size:13px;padding:0 16px;">应用到所选订单</button>
+    </view>
+  </view>
+
+  <view class="loading" wx:if="{{loading}}">加载中...</view>
+
+  <view class="card-list">
+    <view class="card" wx:for="{{filteredList}}" wx:key="order_no" bindtap="goDetail" data-id="{{item._id}}" style="{{item.selected ? 'border:2px solid #1976d2;' : ''}}">
+      <view class="card-row">
+        <text class="card-title">{{item.order_no}}</text>
+        <text class="card-sub">{{item.part_name}}</text>
+      </view>
+      <view class="card-row">
+        <text class="card-sub">需求 {{item.total_qty}}件</text>
+        <text class="tag {{item.status == 'active' ? 'tag-green' : item.status == 'completed' ? 'tag-blue' : 'tag-gray'}}">{{item.status == 'active' ? '进行中' : item.status == 'completed' ? '已完成' : '已关闭'}}</text>
+      </view>
+      <view class="card-row">
+        <text class="card-sub" style="{{item.need_process ? 'color:#e65100;' : ''}}">{{item.process_text || '未设置工序'}}</text>
+        <text class="tag tag-red" wx:if="{{item.need_process}}">待设置工序</text>
+      </view>
+    </view>
+  </view>
+ <view class="empty" wx:if="{{!loading && filteredList.length == 0}}">{{canOrders && filterStatus == 'completed' ? '暂无已完成订单' : canOrders && filterStatus == 'closed' ? '暂无已关闭订单' : '暂无订单数据'}}</view>
+  <view class="load-more" wx:if="{{!loading && loadingMore}}">加载中...</view>
+  <view class="load-more" wx:if="{{!loading && !loadingMore && hasMore}}">上拉加载更多</view>
+  <view class="load-more" wx:if="{{!loading && !loadingMore && !hasMore && filteredList.length > 0}}">已加载全部</view>
+</view>

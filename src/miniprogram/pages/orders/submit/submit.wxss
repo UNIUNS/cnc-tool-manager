@@ -1,0 +1,5 @@
+/* pages/orders/submit/submit.wxss */
+
+.shift-group { display: flex; gap: 10px; }
+.shift-option { flex: 1; text-align: center; padding: 10px 0; border-radius: 8px; border: 1px solid #ddd; background: #fff; color: #555; font-size: 14px; }
+.shift-active { background: #1a73e8; border-color: #1a73e8; color: #fff; }

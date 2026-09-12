@@ -1,0 +1,32 @@
+<view class="page">
+  <view class="view" wx:if="{{noPermission}}" style="text-align:center;padding:60px 20px;">
+    <text style="font-size:48px;display:block;margin-bottom:16px;">🔒</text>
+    <text style="font-size:16px;color:#888;">无访问权限</text>
+    <text style="font-size:13px;color:#aaa;display:block;margin-top:8px;">此页面仅限管理员访问</text>
+  </view>
+
+  <block wx:else>
+    <view class="form">
+      <view class="form-item">
+        <text class="label">仪器编号 *</text>
+        <input value="{{code}}" bindinput="onCodeInput" placeholder="如 INS-001" />
+      </view>
+      <view class="form-item">
+        <text class="label">仪器名称 *</text>
+        <input value="{{name}}" bindinput="onNameInput" placeholder="如 数显卡尺 0-150mm" />
+      </view>
+      <view class="form-item">
+        <text class="label">规格型号</text>
+        <input value="{{spec}}" bindinput="onSpecInput" placeholder="如 0.01mm" />
+      </view>
+      <view class="form-item" wx:if="{{isEditing}}">
+        <text class="label">当前状态</text>
+        <picker range="{{statusOptions}}" range-key="label" value="{{statusIndex}}" bindchange="onStatusChange">
+          <view class="picker">{{statusText}}</view>
+        </picker>
+      </view>
+      <button class="submit-btn" bindtap="submitInstrument">{{isEditing ? '保存修改' : '添加仪器'}}</button>
+      <button class="cancel-btn" bindtap="goBack" wx:if="{{isEditing}}">取消</button>
+    </view>
+  </block>
+</view>

@@ -1,0 +1,82 @@
+<view class="page">
+  <view class="view" wx:if="{{noPermission}}" style="text-align:center;padding:60px 20px;">
+    <text style="font-size:48px;display:block;margin-bottom:16px;">🔒</text>
+    <text style="font-size:16px;color:#888;">无访问权限</text>
+    <text style="font-size:13px;color:#aaa;display:block;margin-top:8px;">此页面仅限管理员访问</text>
+  </view>
+
+  <block wx:else>
+    <view class="header">
+      <text class="section-title">批量导入订单</text>
+    </view>
+
+    <!-- 步骤1：选择文件 -->
+    <view class="form" wx:if="{{!parsed}}">
+      <view class="form-item">
+        <text class="label">选择 Excel 采购单</text>
+        <text class="tip-text">支持客户发来的采购单 xlsx 文件（含"生产单号"表头）</text>
+        <button class="submit-btn" bindtap="chooseFile" disabled="{{uploading}}">
+          {{uploading ? '上传解析中...' : '从微信聊天选择文件'}}
+        </button>
+      </view>
+      <view class="form-item" wx:if="{{errorMsg}}">
+        <text style="color:#d32f2f;font-size:13px;">{{errorMsg}}</text>
+      </view>
+    </view>
+
+    <!-- 步骤2：预览确认 -->
+    <block wx:else>
+      <view class="preview-info">
+        <text>客户订单号：{{customerOrderNo || '未识别'}}</text>
+        <text style="margin-left:12px;">共 {{list.length}} 条</text>
+        <text style="margin-left:12px;color:#d32f2f;" wx:if="{{errors.length > 0}}">{{errors.length}} 条异常</text>
+      </view>
+
+      <scroll-view scroll-y style="max-height:45vh;" class="preview-scroll">
+        <view class="card" wx:for="{{list}}" wx:key="order_no">
+          <view class="card-row">
+            <text class="card-title">{{item.order_no}}</text>
+            <text class="card-sub">x{{item.total_qty}} {{item.unit}}</text>
+          </view>
+          <view class="card-row">
+            <text class="card-sub">{{item.part_name}}</text>
+            <text class="card-sub" wx:if="{{item.drawing_no}}">图号 {{item.drawing_no}}</text>
+          </view>
+          <view class="card-row">
+            <text class="card-sub" style="{{item.process_text ? '' : 'color:#e65100;'}}">{{item.process_text || '⚠ 未设置工序（导入后需批量设置）'}}</text>
+          </view>
+        </view>
+        <view class="card" wx:for="{{errors}}" wx:key="row" style="border-left:3px solid #d32f2f;">
+          <view class="card-row">
+            <text class="card-sub" style="color:#d32f2f;">第{{item.row}}行：{{item.reason}}</text>
+          </view>
+        </view>
+      </scroll-view>
+
+      <view style="display:flex;gap:10px;margin-top:16px;">
+        <button class="btn-primary" style="flex:1;" bindtap="confirmImport" disabled="{{importing}}">
+          {{importing ? '导入中...' : '确认导入 (' + list.length + '条)'}}
+        </button>
+        <button class="btn-neutral" style="flex:1;" bindtap="reset">重新选择</button>
+      </view>
+    </block>
+
+    <!-- 导入结果 -->
+    <view class="result-box" wx:if="{{result}}">
+      <view class="result-title">导入完成</view>
+      <view class="result-row"><text>成功：{{result.successCount}} 条</text></view>
+      <view class="result-row" wx:if="{{result.needProcessesCount > 0}}">
+        <text style="color:#e65100;">{{result.needProcessesCount}} 条未设置工序，请到订单列表「批量设置工序」补全后再开工</text>
+      </view>
+      <view class="result-row" wx:if="{{result.failCount > 0}}">
+        <text style="color:#d32f2f;">失败：{{result.failCount}} 条</text>
+      </view>
+      <view class="card" wx:for="{{result.failures}}" wx:key="order_no" wx:if="{{result.failures.length > 0}}" style="margin-top:8px;">
+        <view class="card-row">
+          <text class="card-sub">{{item.order_no}}：{{item.reason}}</text>
+        </view>
+      </view>
+      <button class="submit-btn" bindtap="goOrders" style="margin-top:16px;">返回订单列表</button>
+    </view>
+  </block>
+</view>

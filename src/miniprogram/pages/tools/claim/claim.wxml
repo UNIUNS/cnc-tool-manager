@@ -1,0 +1,54 @@
+<!-- 刀具领用（申领 / 借用 / 以旧换新） -->
+<view class='page'>
+  <view class='type-tabs'>
+    <view class="type-tab {{type == 'claim' ? 'tab-active' : ''}}" bindtap='onTypeChange' data-type='claim'>申领</view>
+    <view class="type-tab {{type == 'borrow' ? 'tab-active' : ''}}" bindtap='onTypeChange' data-type='borrow'>借用</view>
+    <view class="type-tab {{type == 'exchange' ? 'tab-active' : ''}}" bindtap='onTypeChange' data-type='exchange'>以旧换新</view>
+  </view>
+
+  <view class='form'>
+    <view wx:if="{{lockedTool}}" class='form-item'>
+      <text class='label'>刀具</text>
+      <view class='picker locked-text'>{{selectedTool.name}}（{{selectedTool.code}}）</view>
+    </view>
+    <view wx:else class='form-item'>
+      <text class='label'>选择刀具 *</text>
+      <picker mode='selector' range='{{toolList}}' range-key='name' bindchange='onToolChange'>
+        <view class='picker'>{{selectedTool.name || '请选择刀具'}}</view>
+      </picker>
+    </view>
+    <view class='form-item'>
+      <text class='label'>库存</text>
+      <text class='stock'>{{selectedTool.stock || 0}} {{selectedTool.unit || ''}}</text>
+    </view>
+    <view class='form-item'>
+      <text class='label'>数量 *</text>
+      <input type='number' value='{{quantity}}' bindinput='onQuantityInput' placeholder='请输入数量' />
+    </view>
+    <view class='form-item'>
+      <text class='label'>用途（工件号）</text>
+      <input value='{{purpose}}' bindinput='onPurposeInput' placeholder='选填，关联工件订单' />
+    </view>
+    <block wx:if="{{type == 'exchange'}}">
+      <view class='form-item'>
+        <text class='label'>旧刀型号 *</text>
+        <input value='{{oldToolModel}}' bindinput='onOldToolModelInput' placeholder='如 D10 硬质合金铣刀' />
+      </view>
+    </block>
+    <block wx:if="{{type == 'borrow'}}">
+      <view class='form-item'>
+        <text class='label'>预计归还日期</text>
+        <picker mode='date' value='{{expectReturnDate}}' bindchange='onExpectReturnDateChange'>
+          <view class='picker'>{{expectReturnDate || '选填'}}</view>
+        </picker>
+      </view>
+    </block>
+    <view class='form-item'>
+      <text class='label'>备注</text>
+      <input value='{{remark}}' bindinput='onRemarkInput' placeholder='选填' />
+    </view>
+    <button class='submit-btn' type='primary' bindtap='submitClaim' disabled='{{submitting}}'>
+      {{submitting ? '提交中...' : type == 'claim' ? '提交申领' : type == 'borrow' ? '提交借用' : '提交以旧换新'}}
+    </button>
+  </view>
+</view>

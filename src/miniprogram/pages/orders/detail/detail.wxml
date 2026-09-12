@@ -1,0 +1,110 @@
+<view class="page">
+  <view class="loading" wx:if="{{loading}}">加载中...</view>
+
+  <block wx:else>
+    <!-- 订单信息 -->
+    <view class="detail-card">
+      <view class="detail-row">
+        <text class="detail-label">订单号</text>
+        <text class="detail-value">{{order.order_no}}</text>
+      </view>
+      <view class="detail-row">
+        <text class="detail-label">工件名称</text>
+        <text class="detail-value">{{order.part_name}}</text>
+      </view>
+      <view class="detail-row">
+        <text class="detail-label">需求数量</text>
+        <text class="detail-value">{{order.total_qty}} 件</text>
+      </view>
+      <view class="detail-row detail-row-center">
+        <text class="detail-label">状态</text>
+        <text class="detail-value tag tag-lg {{order.status == 'active' ? 'tag-green' : order.status == 'completed' ? 'tag-blue' : 'tag-gray'}}">{{order.status == 'active' ? '进行中' : order.status == 'completed' ? '已完成' : '已关闭'}}</text>
+      </view>
+      <view class="detail-row" wx:if="{{order.updated_by}}">
+        <text class="detail-label">最近修改</text>
+        <text class="detail-value">{{order.updated_by}}{{updatedAtText ? ' · ' + updatedAtText : ''}}</text>
+      </view>
+    </view>
+
+    <!-- 订单进度（按工序，只算审核通过） -->
+    <view class="detail-card" style="margin-top:16px;" wx:if="{{progress}}">
+      <view class="detail-row">
+        <text class="detail-label">工序进度</text>
+        <text class="detail-value">{{progress.needProcesses ? '未设置工序' : progress.process_text}}</text>
+      </view>
+      <view class="detail-row" wx:if="{{progress.needProcesses}}">
+        <text class="detail-value" style="color:#e65100;">请管理员先在订单列表「批量设置工序」补全后再开工</text>
+      </view>
+      <block wx:else>
+        <view class="detail-row" wx:for="{{progress.processes}}" wx:key="name">
+          <text class="detail-label">{{item.name}}</text>
+          <text class="detail-value">已完成 {{item.done}} / 剩余 {{item.remaining}}</text>
+        </view>
+        <view class="detail-row" wx:if="{{progress.over_text}}" style="background:#fff3e0;border-radius:6px;padding:8px;">
+          <text class="detail-value" style="color:#d32f2f;font-weight:bold;">⚠ 工序已超需求：{{progress.over_text}}，请核查是否重复提交</text>
+        </view>
+        <view class="detail-row" wx:if="{{progress.pendingCount > 0}}">
+          <text class="detail-label">待审核</text>
+          <text class="detail-value">{{progress.pendingCount}} 件（不计入进度）</text>
+        </view>
+        <view class="detail-row" wx:if="{{progress.allDone}}">
+          <text class="detail-value" style="color:#2e7d32;">本订单工序已全部完成</text>
+        </view>
+      </block>
+    </view>
+
+    <!-- 管理员操作：进行中可完成/关闭，已完成可重新打开 -->
+ <view wx:if="{{canOrders && order.status == 'active'}}" style="display:flex;gap:10px;margin-top:16px;">
+      <button class="btn-primary" style="flex:1;height:44px;line-height:44px;" bindtap="completeOrder">标记完成</button>
+      <button class="btn-danger" style="flex:1;height:44px;line-height:44px;" bindtap="closeOrder">关闭订单</button>
+    </view>
+ <button wx:elif="{{canOrders && order.status == 'completed'}}" class="btn-neutral btn-block" bindtap="reopenOrder">重新打开</button>
+
+    <!-- 管理员：生成订单二维码（打印贴到图纸/工件上，员工扫码直达） -->
+ <button wx:if="{{canOrders}}" class="btn-neutral btn-block" style="margin-top:10px;height:40px;line-height:40px;" bindtap="genQR">生成二维码</button>
+ <button wx:if="{{canOrders}}" class="btn-neutral btn-block" style="margin-top:10px;height:40px;line-height:40px;" bindtap="goEdit">修改订单</button>
+
+    <!-- 员工操作：进行中订单可提交工作记录 -->
+ <button wx:if="{{(!isAdmin || work) && order.status == 'active' && progress && !progress.needProcesses}}" class="btn-primary btn-block" style="margin-top:16px;height:44px;line-height:44px;" bindtap="goSubmit">提交工作记录</button>
+
+    <!-- 员工提交记录 -->
+    <view class="section" style="margin-top:20px;">
+      <text class="section-title">提交记录 ({{submissions.length}})</text>
+
+      <view class="card-list">
+        <view class="card" wx:for="{{submissions}}" wx:key="_id">
+          <view class="card-row">
+            <text class="card-title">工序: {{item.process}}</text>
+            <text class="tag {{item.status == 'approved' ? 'tag-green' : 'tag-orange'}}">{{item.status == 'approved' ? '已审核' : '待审核'}}</text>
+          </view>
+          <view class="card-row">
+<text class="card-sub">机台: {{item.machine_no}} | 员工: {{item.worker_name}} | 班次: {{item.shift === 'night' ? '夜班' : '白班'}}</text>
+          </view>
+          <view class="card-row">
+            <text class="card-sub">完成: {{item.total_qty}}件 | 报废: {{item.scrap_qty}}件 | 合格: {{item.good_qty}}件</text>
+          </view>
+          <view class="card-row">
+            <text class="card-sub">工时: {{item.work_hours}}h | {{item.submit_date}}</text>
+          </view>
+          <view class="photo-list" wx:if="{{item.photos && item.photos.length > 0}}">
+            <image class="thumb" wx:for="{{item.photos}}" wx:key="*this" src="{{item}}" mode="aspectFill" bindtap="previewImage" data-url="{{item}}" />
+          </view>
+        </view>
+      </view>
+      <view class="empty" wx:if="{{submissions.length == 0}}">暂无提交记录</view>
+    </view>
+  </block>
+
+  <!-- 二维码弹层 -->
+  <view wx:if="{{showQR}}" class="qr-mask" bindtap="closeQR">
+    <view class="qr-box" catchtap="noop">
+      <text class="qr-title">订单二维码</text>
+      <image class="qr-img" src="{{qrUrl}}" mode="aspectFit" show-menu-by-longpress />
+      <text class="qr-tip">长按保存并打印，贴到图纸/工件上。员工使用：打开小程序 → 首页右上角「扫一扫」→ 扫此码即可直达本订单</text>
+      <view class="qr-btns">
+        <button class="qr-save" bindtap="saveQR">保存图片</button>
+        <button class="qr-close" bindtap="closeQR">关 闭</button>
+      </view>
+    </view>
+  </view>
+</view>

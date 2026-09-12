@@ -1,0 +1,1 @@
+{"name": "qr_code","version": "1.0.0","dependencies": {"wx-server-sdk": "latest","qrcode": "^1.5.4"}}

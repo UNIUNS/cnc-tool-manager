@@ -1,0 +1,29 @@
+<view class="page">
+  <view class="form">
+    <view class="form-item">
+      <text class="label">请假类型 *</text>
+      <picker mode="selector" range="{{leaveTypes}}" bindchange="onTypeChange">
+        <view class="picker">{{selectedType || '请选择'}}</view>
+      </picker>
+    </view>
+    <view class="form-item">
+      <text class="label">开始日期 *</text>
+      <picker mode="date" value="{{startDate}}" bindchange="onStartDate">
+        <view class="picker {{startDate ? '' : 'placeholder'}}">{{startDate || '选择日期'}}</view>
+      </picker>
+    </view>
+    <view class="form-item">
+      <text class="label">结束日期 *</text>
+      <picker mode="date" value="{{endDate}}" bindchange="onEndDate">
+        <view class="picker {{endDate ? '' : 'placeholder'}}">{{endDate || '选择日期'}}</view>
+      </picker>
+    </view>
+    <view class="form-item">
+      <text class="label">请假原因</text>
+      <input value="{{reason}}" bindinput="onReasonInput" placeholder="请输入请假原因" />
+    </view>
+    <button class="submit-btn" bindtap="submitLeave" disabled="{{submitting}}">
+      {{submitting ? '提交中...' : '提交申请'}}
+    </button>
+  </view>
+</view>

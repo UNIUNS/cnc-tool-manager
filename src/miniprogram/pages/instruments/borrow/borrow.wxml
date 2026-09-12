@@ -1,0 +1,32 @@
+<view class="page">
+  <text class="section-title">{{instrument.name || '仪器'}} - 借用申请</text>
+  <text class="tip" style="display:block;margin-bottom:8px;color:#888;font-size:12px;">提交后需管理员审批通过方可借用</text>
+
+  <view class="form">
+    <view class="form-item">
+      <text class="label">仪器编号</text>
+      <text class="picker" style="display:block;">{{instrument.code}}</text>
+    </view>
+    <view class="form-item">
+      <text class="label">规格型号</text>
+      <text class="picker" style="display:block;">{{instrument.spec || '-'}}</text>
+    </view>
+    <view class="form-item">
+      <text class="label">借用人</text>
+      <input value="{{borrowerName}}" bindinput="onBorrowerInput" placeholder="输入姓名" />
+    </view>
+    <view class="form-item">
+      <text class="label">借用用途 *</text>
+      <input value="{{purpose}}" bindinput="onPurposeInput" placeholder="如 检测订单ORD-001" />
+    </view>
+    <view class="form-item">
+      <text class="label">预计归还日期</text>
+      <picker mode="date" value="{{expectedDate}}" bindchange="onDateInput">
+        <view class="picker {{expectedDate ? '' : 'placeholder'}}">{{expectedDate || '选择日期'}}</view>
+      </picker>
+    </view>
+    <button class="submit-btn" bindtap="submitBorrow" disabled="{{submitting}}">
+      {{submitting ? '提交中...' : '提交借用申请'}}
+    </button>
+  </view>
+</view>

@@ -1,0 +1,37 @@
+<view class="page">
+  <view class="header">
+ <text class="section-title">{{canLeaves ? '请假管理' : isAdmin ? '我的请假' : '请假登记'}}</text>
+ <button wx:if="{{!canLeaves}}" class="header-btn" bindtap="goCreate">+ 请假</button>
+  </view>
+
+ <view class="type-tabs" wx:if="{{canLeaves}}">
+    <view class="type-tab {{tab == 'pending' ? 'tab-active' : ''}}" bindtap="onTabChange" data-tab="pending">待审批</view>
+    <view class="type-tab {{tab == 'history' ? 'tab-active' : ''}}" bindtap="onTabChange" data-tab="history">历史记录</view>
+  </view>
+
+  <view class="loading" wx:if="{{loading}}">加载中...</view>
+
+  <view class="card-list">
+    <view class="card" wx:for="{{list}}" wx:key="_id">
+      <view class="card-row">
+        <text class="card-title">{{item.worker_name || '未知'}}</text>
+        <text class="tag {{item.status == 'approved' ? 'tag-green' : item.status == 'rejected' ? 'tag-red' : 'tag-orange'}}">{{item.status == 'approved' ? '已批准' : item.status == 'rejected' ? '已拒绝' : '待审批'}}</text>
+      </view>
+      <view class="card-row">
+        <text class="card-sub">{{item.leave_type}} | {{item.start_date}} ~ {{item.end_date}}</text>
+      </view>
+      <view class="card-row">
+        <text class="card-sub">原因: {{item.reason}}</text>
+      </view>
+      <view class="card-row" wx:if="{{item.reject_reason}}">
+        <text class="card-sub" style="color:#d32f2f;">拒绝原因: {{item.reject_reason}}</text>
+      </view>
+      <view class="card-actions" style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px;" wx:if="{{item.status == 'pending'}}">
+ <button wx:if="{{canLeaves}}" class="btn-primary" bindtap="approveLeave" data-id="{{item._id}}">批准</button>
+ <button wx:if="{{canLeaves}}" class="btn-danger" bindtap="rejectLeave" data-id="{{item._id}}">拒绝</button>
+ <button wx:if="{{!canLeaves && item.status == 'pending'}}" class="btn-primary" bindtap="cancelLeave" data-id="{{item._id}}">撤回</button>
+      </view>
+    </view>
+  </view>
+ <view class="empty" wx:if="{{!loading && list.length == 0}}">{{canLeaves && tab == 'history' ? '暂无历史记录' : '暂无请假记录'}}</view>
+</view>
