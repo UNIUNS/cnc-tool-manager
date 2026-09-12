@@ -281,10 +281,17 @@ async function handle(event) {
   const remarkText = String(remark || '').trim().slice(0, 200)
 
   // 订单校验：必须存在且进行中
-  // 固定 orderBy + limit(1)：同号多份时稳定取「最早创建」的那份，报工才能始终绑定到同一副本。
-  const orderRes = await db.collection('orders')
-    .where({ order_no: orderNo }).orderBy('_id', 'asc').limit(1).get()
-  const order = orderRes.data[0]
+  // 同号多份（历史脏数据）时只按 _id 顺序取会取错：可能定位到一份已关闭的副本，
+  // 把一个明明还能报工的订单变成报不了。所以优先取「进行中」的那份，再固定 _id 顺序保证稳定。
+  const activeRes = await db.collection('orders')
+    .where({ order_no: orderNo, status: 'active' }).orderBy('_id', 'asc').limit(1).get()
+  let order = activeRes.data[0]
+  if (!order) {
+    // 没有进行中的副本：退一步取任意一份，为的是给出准确的错误提示（不存在 / 非进行中）
+    const anyRes = await db.collection('orders')
+      .where({ order_no: orderNo }).orderBy('_id', 'asc').limit(1).get()
+    order = anyRes.data[0]
+  }
   if (!order) throw new Error('订单不存在')
   if (order.status !== 'active') throw new Error('该订单非进行中，无法提交')
 

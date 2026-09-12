@@ -502,6 +502,28 @@ async function main() {
   r = await orderAdminFn.main({ action: 'mergeDuplicateOrders', keep: { 'ORD-1': 'o2' }, confirm: 'DELETE_DUPLICATE_ORDERS' })
   check('按 keep 真删后只剩 o2，且状态保持 closed', Object.keys(col('orders')).join(',') === 'o2' && col('orders')['o2'].status === 'closed', Object.keys(col('orders')).join(',') + '/' + (col('orders')['o2'] || {}).status)
 
+  // --- 场景 16：同号多份且「_id 最小的那份已关闭」→ 必须优先取进行中的副本 ---
+  console.log('\n[场景 16] 同号多份时优先定位「进行中」的副本（不让脏数据把可报工的订单判死）')
+  seed()
+  // o1 仍是 _id 最小的一份，但已被单独关闭、且没有工序定义 —— 线上 ORD-20260714-001 正是这个形态
+  col('orders')['o1'].status = 'closed'
+  col('orders')['o1'].closed_at = '2026-08-10T13:44:05.846Z'
+  col('orders')['o1'].closed_by = '孙琦坤'
+  delete col('orders')['o1'].processes
+  col('orders')['o2'] = {
+    _id: 'o2', order_no: 'ORD-1', part_name: '法兰', total_qty: 100,
+    processes: ['正面'], status: 'active'
+  }
+  r = await submit(30)
+  check('不会被已关闭的副本拦死，提交成功', r.success === true, JSON.stringify(r))
+  check('绑定到进行中的 o2，而不是已关闭的 o1', lastPending().order_id === 'o2', String(lastPending().order_id))
+  r = await approve(lastPending()._id)
+  check('进度落到 o2（30）', r.success === true && (col('orders')['o2'].done_by_process || {})['正面'] === 30, JSON.stringify(r))
+  col('orders')['o2'].status = 'closed'
+  r = await submit(10)
+  check('所有副本都已关闭时，提示「非进行中」而不是「订单不存在」',
+    r.success === false && /非进行中/.test(r.error || ''), JSON.stringify(r))
+
   console.log('\n=======================================')
   console.log('通过 ' + pass + ' 项，失败 ' + failures.length + ' 项')
   if (failures.length) {
