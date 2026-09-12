@@ -182,22 +182,26 @@ async function handle(event) {
     if (isNaN(stockNum) || stockNum < 0) throw new Error('库存数量无效')
     if (isNaN(safeStockNum) || safeStockNum < 0) throw new Error('安全库存无效')
 
-    const data = {
+    // 基础资料：编号/名称/规格/单位/位置/领用方式/安全库存
+    const base = {
       code: code,
       name: name,
       spec: String(t.spec || ''),
-      stock: stockNum,
       safe_stock: safeStockNum,
       unit: String(t.unit || '把'),
       location: String(t.location || ''),
-      status: 'active',
       claim_types: claimTypes
     }
 
     if (event.toolId) {
-      await db.collection('tools').doc(event.toolId).update({ data })
+      // 编辑：只更新基础资料，**不覆盖 stock 与 status**。
+      // stock 只能通过 adjustStock 盘点动作改；status 只能通过审批流程改。
+      // 否则表单里带的旧库存会覆盖掉审批刚扣减的实时库存，造成账实不一致。
+      await db.collection('tools').doc(event.toolId).update({ data: base })
       return { success: true, id: event.toolId }
     }
+    // 新增：才写入初始库存与初始状态
+    const data = Object.assign({ stock: stockNum, status: 'active' }, base)
     const addRes = await db.collection('tools').add({ data })
     return { success: true, id: addRes._id }
   }

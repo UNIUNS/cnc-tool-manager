@@ -70,9 +70,10 @@ Page({
     const data = {
       code: code.trim(),
       name: name.trim(),
-      spec: spec.trim(),
-      status: status
+      spec: spec.trim()
     }
+    // 仅新增时带初始状态（编辑时后端不覆盖 status）
+    if (!isEditing) data.status = status
 
     wx.cloud.callFunction({
       name: 'instrument_admin',

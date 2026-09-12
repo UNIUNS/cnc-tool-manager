@@ -194,22 +194,25 @@ async function handle(event) {
     const name = String(t.name || '').trim()
     if (!code) throw new Error('请输入仪器编号')
     if (!name) throw new Error('请输入仪器名称')
-    const status = ['in', 'calibrating', 'scrap'].indexOf(t.status) > -1 ? t.status : 'in'
-
-    const data = {
+    // 基础资料：编号/名称/规格
+    const base = {
       code: code,
       name: name,
       spec: String(t.spec || ''),
-      status: status,
       updated_at: db.serverDate()
     }
 
     if (event.instrumentId) {
-      await db.collection('instruments').doc(event.instrumentId).update({ data })
+      // 编辑：只更新基础资料，**不覆盖 status**。
+      // status（in/out/calibrating/scrap）只能通过审批、归还、校准流程改变，
+      // 否则管理员可能把正在借出(out)的仪器改回 in，导致账实不一致。
+      await db.collection('instruments').doc(event.instrumentId).update({ data: base })
       return { success: true, id: event.instrumentId }
     }
+    // 新增：才写入初始状态（默认 in）
+    const status = ['in', 'calibrating', 'scrap'].indexOf(t.status) > -1 ? t.status : 'in'
     const addRes = await db.collection('instruments').add({
-      data: Object.assign({ created_at: db.serverDate() }, data)
+      data: Object.assign({ created_at: db.serverDate(), status: status }, base)
     })
     return { success: true, id: addRes._id }
   }

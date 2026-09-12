@@ -20,14 +20,21 @@
         <input value="{{spec}}" bindinput="onSpecInput" placeholder="如 D10x75x100" />
       </view>
       <view class="form-row">
-        <view class="form-item half">
+        <view class="form-item half" wx:if="{{!isEditing}}">
           <text class="label">库存数量 *</text>
           <input type="number" value="{{stock}}" bindinput="onStockInput" />
+        </view>
+        <view class="form-item half" wx:if="{{isEditing}}">
+          <text class="label">当前库存</text>
+          <text class="stock-readonly">{{stock}}</text>
         </view>
         <view class="form-item half">
           <text class="label">安全库存 *</text>
           <input type="number" value="{{safeStock}}" bindinput="onSafeStockInput" />
         </view>
+      </view>
+      <view class="form-item" wx:if="{{isEditing}}">
+        <text class="tip">库存数量由「盘点」单独调整（入库/出库/盘盈盘亏），编辑资料不会改动库存。</text>
       </view>
       <view class="form-row">
         <view class="form-item half">

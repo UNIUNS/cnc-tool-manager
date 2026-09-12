@@ -81,19 +81,25 @@ Page({
 
     const stockNum = parseInt(stock)
     const safeStockNum = parseInt(safeStock)
-    if (!stockNum && stockNum !== 0) return wx.showToast({ title: '请输入有效库存数量', icon: 'none' })
+    // 编辑模式下库存不参与提交（后端只更新基础资料，库存靠盘点调整）
+    if (!this.data.isEditing) {
+      if (!stockNum && stockNum !== 0) return wx.showToast({ title: '请输入有效库存数量', icon: 'none' })
+    }
     if (!safeStockNum && safeStockNum !== 0) return wx.showToast({ title: '请输入有效安全库存', icon: 'none' })
 
     const data = {
       code: this.data.code,
       name: this.data.name,
       spec: this.data.spec,
-      stock: stockNum,
       safe_stock: safeStockNum,
       unit: this.data.unit || '把',
-      location: this.data.location,
-      status: 'active'
+      location: this.data.location
       ,claim_types: this.data.claimTypes
+    }
+    // 仅新增时带初始库存与初始状态（编辑时后端不覆盖 stock/status）
+    if (!this.data.isEditing) {
+      data.stock = stockNum
+      data.status = 'active'
     }
 
     wx.cloud.callFunction({

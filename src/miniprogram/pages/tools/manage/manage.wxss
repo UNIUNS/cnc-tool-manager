@@ -3,3 +3,4 @@
 .type-chip { flex: 1; text-align: center; padding: 9px 0; border: 1px solid #ddd; border-radius: 8px; font-size: 14px; color: #666; }
 .type-chip.chip-active { border-color: #1a73e8; background: #e8f0fe; color: #1a73e8; font-weight: 500; }
 .tip { display: block; margin-top: 6px; font-size: 12px; color: #999; }
+.stock-readonly { display: block; margin-top: 8px; font-size: 16px; font-weight: 600; color: #333; }

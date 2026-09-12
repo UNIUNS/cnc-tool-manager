@@ -27,6 +27,12 @@ import os
 import re
 import sys
 
+# Windows 控制台默认用 GBK 编码，print 含 emoji/中文时会触发 UnicodeEncodeError
+# 导致校验命令返回失败（看似脚本崩了，实际逻辑早已通过）。这里统一转 UTF-8。
+if hasattr(sys.stdout, 'reconfigure'):
+    sys.stdout.reconfigure(encoding='utf-8')
+    sys.stderr.reconfigure(encoding='utf-8')
+
 # 项目根目录（本脚本位于 <root>/tools/ 下）
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CF_DIR = os.path.join(ROOT, 'src', 'cloud-functions')
