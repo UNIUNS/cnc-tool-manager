@@ -33,7 +33,17 @@ async function insertBatch(collection, docs) {
   }
 }
 
+// 统一错误协议：所有异常转成 { success:false, error } 返回，前端只读 error 字段。
+// 注意：本函数属开发测试工具，开源/交付时应明确标注（见 docs/优化方案-20260912.md 批次 4）。
 exports.main = async (event) => {
+  try {
+    return await handle(event)
+  } catch (e) {
+    return { success: false, error: e.message || '操作失败' }
+  }
+}
+
+async function handle(event) {
   const { OPENID } = cloud.getWXContext()
   // 云端测试没有登录身份（OPENID 为空），必须从小程序内调用才能拿到身份
   if (!OPENID) throw new Error('请在开发者工具「调试器-Console」中调用本函数')

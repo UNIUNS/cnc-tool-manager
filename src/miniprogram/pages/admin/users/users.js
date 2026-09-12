@@ -1,4 +1,5 @@
 const app = getApp()
+const { errTitle } = require('../../../utils/err')
 
 Page({
   data: {
@@ -31,7 +32,8 @@ Page({
       data: { action: 'list' },
       success: (r) => {
         const res = r.result || {}
-        if (res.error) {
+        if (res.success === false) {
+          // 非超管调用 list 会被拒绝，这里按“无权限”处理（保持原有语义）
           this.setData({ loading: false, noPermission: true })
           return
         }
@@ -55,9 +57,9 @@ Page({
         }
         this.setData({ loading: false, users })
       },
-      fail: () => {
+      fail: (err) => {
         this.setData({ loading: false })
-        wx.showToast({ title: '加载失败', icon: 'error' })
+        wx.showToast({ title: errTitle(err, '加载失败'), icon: 'none' })
       }
     })
   },
@@ -83,14 +85,14 @@ Page({
           data: { action: isPromote ? 'promote' : 'demote', keyword: u.openid },
           success: (resp) => {
             const res = resp.result || {}
-            if (res.error) {
-              wx.showToast({ title: res.error, icon: 'none' })
+            if (res.success === false) {
+              wx.showToast({ title: res.error || '操作失败', icon: 'none' })
               return
             }
             wx.showToast({ title: res.message || (isPromote ? '已设为管理员' : '已取消管理员'), icon: 'success' })
             this.loadUsers()
           },
-          fail: () => wx.showToast({ title: '操作失败', icon: 'error' })
+          fail: (err) => wx.showToast({ title: errTitle(err, '操作失败'), icon: 'none' })
         })
       }
     })
@@ -109,11 +111,11 @@ Page({
       data: { action: 'setModules', keyword: u.openid, modules: next },
       success: (resp) => {
         const res = resp.result || {}
-        if (res.error) { wx.showToast({ title: res.error, icon: 'none' }); return }
+        if (res.success === false) { wx.showToast({ title: res.error || '操作失败', icon: 'none' }); return }
         wx.showToast({ title: '已更新权限', icon: 'success' })
         this.loadUsers()
       },
-      fail: () => wx.showToast({ title: '操作失败', icon: 'error' })
+      fail: (err) => wx.showToast({ title: errTitle(err, '操作失败'), icon: 'none' })
     })
   },
 
@@ -126,11 +128,11 @@ Page({
       data: { action: 'setWork', keyword: u.openid, work: !u.work },
       success: (resp) => {
         const res = resp.result || {}
-        if (res.error) { wx.showToast({ title: res.error, icon: 'none' }); return }
+        if (res.success === false) { wx.showToast({ title: res.error || '操作失败', icon: 'none' }); return }
         wx.showToast({ title: u.work ? '已取消生产操作' : '已设为班组长（可生产）', icon: 'success' })
         this.loadUsers()
       },
-      fail: () => wx.showToast({ title: '操作失败', icon: 'error' })
+      fail: (err) => wx.showToast({ title: errTitle(err, '操作失败'), icon: 'none' })
     })
   },
 
@@ -157,7 +159,7 @@ Page({
             wx.showToast({ title: res.message || (toDisable ? '已停用' : '已启用'), icon: 'success' })
             this.loadUsers()
           },
-          fail: () => wx.showToast({ title: '操作失败', icon: 'error' })
+          fail: (err) => wx.showToast({ title: errTitle(err, '操作失败'), icon: 'none' })
         })
       }
     })

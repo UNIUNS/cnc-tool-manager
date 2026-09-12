@@ -4,7 +4,17 @@ cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV })
 const db = cloud.database()
 const _ = db.command
 
+// 统一错误协议：所有异常转成 { success:false, error } 返回，前端只读 error 字段。
+// 与 qr_code / worker_submission / order_admin 的写法保持一致。
 exports.main = async (event) => {
+  try {
+    return await handle(event)
+  } catch (e) {
+    return { success: false, error: e.message || '操作失败' }
+  }
+}
+
+async function handle(event) {
   const { OPENID } = cloud.getWXContext()
 
   // 校验调用者是超级管理员

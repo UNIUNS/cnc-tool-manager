@@ -25,7 +25,17 @@ async function fetchAll(collection) {
   return all
 }
 
+// 统一错误协议：所有异常转成 { success:false, error } 返回，前端只读 error 字段。
+// 注意：定时触发器调用时不经过前端，返回结构保持一致即可。
 exports.main = async (event) => {
+  try {
+    return await handle(event)
+  } catch (e) {
+    return { success: false, error: e.message || '备份失败' }
+  }
+}
+
+async function handle(event) {
   const { OPENID } = cloud.getWXContext()
   // 定时触发（定时器）时没有 OPENID，直接放行；手动调用校验管理员
   if (OPENID) {

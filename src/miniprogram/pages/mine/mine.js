@@ -1,5 +1,6 @@
 const app = getApp()
 const { canModule } = require('../../utils/permission')
+const { errTitle } = require('../../utils/err')
 Page({
   data: { userName: '未登录', employeeNo: '', avatarUrl: '', roleName: '', isAdmin: false, isSuperAdmin: false, canOrders: false, canTools: false, canInstruments: false, canLeaves: false, previewing: false },
 
@@ -73,9 +74,9 @@ Page({
       name: 'export_report',
       success: (r) => {
         const res = r.result || {}
-        if (res.error) {
+        if (res.success === false) {
           wx.hideLoading()
-          wx.showToast({ title: '导出失败', icon: 'error' })
+          wx.showToast({ title: res.error || '导出失败', icon: 'none' })
           return
         }
         if (!res.fileID) {
@@ -105,9 +106,9 @@ Page({
           }
         })
       },
-      fail: () => {
+      fail: (err) => {
         wx.hideLoading()
-        wx.showToast({ title: '调用失败', icon: 'error' })
+        wx.showToast({ title: errTitle(err, '导出失败'), icon: 'none' })
       }
     })
   },
@@ -125,8 +126,8 @@ Page({
           success: (res) => {
             wx.hideLoading()
             const r2 = res.result || {}
-            if (!r2.success) {
-              wx.showToast({ title: '备份失败', icon: 'error' })
+            if (r2.success === false) {
+              wx.showToast({ title: r2.error || '备份失败', icon: 'none' })
               return
             }
             const BACKUP_NAMES = { orders: '订单', tools: '刀具', instruments: '仪器', instrument_records: '仪器记录', worker_submissions: '工作记录', tool_claims: '刀具申领', leaves: '请假', users: '员工' }
@@ -139,9 +140,9 @@ Page({
               confirmText: '知道了'
             })
           },
-          fail: () => {
+          fail: (err) => {
             wx.hideLoading()
-            wx.showToast({ title: '备份失败，请确认 backup_data 云函数已部署', icon: 'none' })
+            wx.showToast({ title: errTitle(err, '备份失败'), icon: 'none' })
           }
         })
       }
