@@ -5,7 +5,7 @@ const _ = db.command
 
 // ---- 公共层（母本在 src/shared/，由 tools/sync-shared.js 分发到 ./_shared/）----
 const { getModuleAdmins } = require('./_shared/auth')
-const { sendSubscribe, TEMPLATE_ADMIN_NOTICE, KEY_ADMIN } = require('./_shared/notify')
+const { notifyAdmins, TEMPLATE_ADMIN_NOTICE, KEY_ADMIN } = require('./_shared/notify')
 const { nowTime } = require('./_shared/time')
 const { cut } = require('./_shared/text')
 
@@ -75,16 +75,13 @@ async function handle(event) {
   // 提醒管理员有新请假待审批（订阅消息：静默降级）
   try {
     const adminRes = await getModuleAdmins('leaves')
-    for (const a of adminRes) {
-      if (a.openid === OPENID) continue
-      await sendSubscribe(a.openid, TEMPLATE_ADMIN_NOTICE, {
-        [KEY_ADMIN.name]: { value: cut(name, 10) },
-        [KEY_ADMIN.thing]: { value: cut('请假待审批：' + leaveType, 20) },
-        [KEY_ADMIN.time]: { value: nowTime() },
-        [KEY_ADMIN.status]: { value: '待审核' },
-        [KEY_ADMIN.remark]: { value: cut(startDate + ' ~ ' + endDate, 20) }
-      }, 'pages/leaves/leaves')
-    }
+    await notifyAdmins(adminRes.filter(a => a.openid !== OPENID), TEMPLATE_ADMIN_NOTICE, {
+      [KEY_ADMIN.name]: { value: cut(name, 10) },
+      [KEY_ADMIN.thing]: { value: cut('请假待审批：' + leaveType, 20) },
+      [KEY_ADMIN.time]: { value: nowTime() },
+      [KEY_ADMIN.status]: { value: '待审核' },
+      [KEY_ADMIN.remark]: { value: cut(startDate + ' ~ ' + endDate, 20) }
+    }, 'pages/leaves/leaves')
   } catch (e) {
     console.warn('提醒管理员订阅消息失败', e.message || e)
   }

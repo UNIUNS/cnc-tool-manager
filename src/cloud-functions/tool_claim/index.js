@@ -5,7 +5,7 @@ const _ = db.command
 
 // ---- 公共层（母本在 src/shared/，由 tools/sync-shared.js 分发到 ./_shared/）----
 const { getModuleAdmins } = require('./_shared/auth')
-const { sendSubscribe, TEMPLATE_ADMIN_NOTICE, KEY_ADMIN } = require('./_shared/notify')
+const { notifyAdmins, TEMPLATE_ADMIN_NOTICE, KEY_ADMIN } = require('./_shared/notify')
 const { nowTime } = require('./_shared/time')
 const { cut } = require('./_shared/text')
 
@@ -73,15 +73,13 @@ async function handle(event) {
   try {
     const adminRes = await getModuleAdmins('tools')
     const typeName = { claim: '申领', borrow: '借用', exchange: '以旧换新' }[claimType] || '申领'
-    for (const a of adminRes) {
-      await sendSubscribe(a.openid, TEMPLATE_ADMIN_NOTICE, {
-        [KEY_ADMIN.name]: { value: cut(workerName || '员工', 10) },
-        [KEY_ADMIN.thing]: { value: cut('刀具' + typeName + '待审批：' + toolName, 20) },
-        [KEY_ADMIN.time]: { value: nowTime() },
-        [KEY_ADMIN.status]: { value: '待审核' },
-        [KEY_ADMIN.remark]: { value: cut(typeName + ' ' + quantity + ' 把', 20) }
-      }, 'pages/tools/approve/approve')
-    }
+    await notifyAdmins(adminRes, TEMPLATE_ADMIN_NOTICE, {
+      [KEY_ADMIN.name]: { value: cut(workerName || '员工', 10) },
+      [KEY_ADMIN.thing]: { value: cut('刀具' + typeName + '待审批：' + toolName, 20) },
+      [KEY_ADMIN.time]: { value: nowTime() },
+      [KEY_ADMIN.status]: { value: '待审核' },
+      [KEY_ADMIN.remark]: { value: cut(typeName + ' ' + quantity + ' 把', 20) }
+    }, 'pages/tools/approve/approve')
   } catch (e) {
     console.warn('提醒管理员订阅消息失败', e.message || e)
   }

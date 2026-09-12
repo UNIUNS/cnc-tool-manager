@@ -8,7 +8,7 @@ const _ = db.command
 // 权限规则、订阅消息、时间口径、工序拆分、「已通过合格数」统计一律走公共层，
 // 避免同一条规则在多个云函数里各存一份、改一处漏一处。
 const { canModule, getModuleAdmins } = require('./_shared/auth')
-const { sendSubscribe, TEMPLATE_ADMIN_NOTICE, TEMPLATE_RESULT_NOTICE, KEY_ADMIN, KEY_RESULT } = require('./_shared/notify')
+const { sendSubscribe, notifyAdmins, TEMPLATE_ADMIN_NOTICE, TEMPLATE_RESULT_NOTICE, KEY_ADMIN, KEY_RESULT } = require('./_shared/notify')
 const { nowTime, todayStr } = require('./_shared/time')
 const { cut, splitProcess } = require('./_shared/text')
 const { sumApprovedByProcess } = require('./_shared/orders')
@@ -299,15 +299,13 @@ async function handle(event) {
   try {
     const adminRes = await getModuleAdmins('orders')
     const workerName = (user && (user.name || user.nickName)) || '员工'
-    for (const a of adminRes) {
-      await sendSubscribe(a.openid, TEMPLATE_ADMIN_NOTICE, {
-        [KEY_ADMIN.name]: { value: cut(workerName, 10) },
-        [KEY_ADMIN.thing]: { value: cut('工作记录待审核：' + order.order_no, 20) },
-        [KEY_ADMIN.time]: { value: nowTime() },
-        [KEY_ADMIN.status]: { value: '待审核' },
-        [KEY_ADMIN.remark]: { value: cut('工序 ' + process + ' 合格 ' + (total - scrap) + ' 件', 20) }
-      }, 'pages/orders/approve/approve')
-    }
+    await notifyAdmins(adminRes, TEMPLATE_ADMIN_NOTICE, {
+      [KEY_ADMIN.name]: { value: cut(workerName, 10) },
+      [KEY_ADMIN.thing]: { value: cut('工作记录待审核：' + order.order_no, 20) },
+      [KEY_ADMIN.time]: { value: nowTime() },
+      [KEY_ADMIN.status]: { value: '待审核' },
+      [KEY_ADMIN.remark]: { value: cut('工序 ' + process + ' 合格 ' + (total - scrap) + ' 件', 20) }
+    }, 'pages/orders/approve/approve')
   } catch (e) {
     console.warn('提醒管理员订阅消息失败', e.message || e)
   }

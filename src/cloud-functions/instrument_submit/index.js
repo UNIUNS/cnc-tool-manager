@@ -5,7 +5,7 @@ const _ = db.command
 
 // ---- 公共层（母本在 src/shared/，由 tools/sync-shared.js 分发到 ./_shared/）----
 const { getModuleAdmins } = require('./_shared/auth')
-const { sendSubscribe, TEMPLATE_ADMIN_NOTICE, KEY_ADMIN } = require('./_shared/notify')
+const { notifyAdmins, TEMPLATE_ADMIN_NOTICE, KEY_ADMIN } = require('./_shared/notify')
 const { nowTime } = require('./_shared/time')
 const { cut } = require('./_shared/text')
 
@@ -44,15 +44,13 @@ async function handle(event) {
     // 提醒管理员有归还申请待确认（订阅消息：静默降级）
     try {
       const adminRes = await getModuleAdmins('instruments')
-      for (const a of adminRes) {
-        await sendSubscribe(a.openid, TEMPLATE_ADMIN_NOTICE, {
-          [KEY_ADMIN.name]: { value: cut(rec.userName || '员工', 10) },
-          [KEY_ADMIN.thing]: { value: cut('仪器归还待确认：' + rec.instrumentName, 20) },
-          [KEY_ADMIN.time]: { value: nowTime() },
-          [KEY_ADMIN.status]: { value: '待确认' },
-          [KEY_ADMIN.remark]: { value: cut('借用人已申请归还', 20) }
-        }, 'pages/instruments/approve/approve')
-      }
+      await notifyAdmins(adminRes, TEMPLATE_ADMIN_NOTICE, {
+        [KEY_ADMIN.name]: { value: cut(rec.userName || '员工', 10) },
+        [KEY_ADMIN.thing]: { value: cut('仪器归还待确认：' + rec.instrumentName, 20) },
+        [KEY_ADMIN.time]: { value: nowTime() },
+        [KEY_ADMIN.status]: { value: '待确认' },
+        [KEY_ADMIN.remark]: { value: cut('借用人已申请归还', 20) }
+      }, 'pages/instruments/approve/approve')
     } catch (e) {
       console.warn('提醒管理员订阅消息失败', e.message || e)
     }
@@ -90,15 +88,13 @@ async function handle(event) {
   // 提醒管理员有新借用待审批（订阅消息：静默降级）
   try {
     const adminRes = await getModuleAdmins('instruments')
-    for (const a of adminRes) {
-      await sendSubscribe(a.openid, TEMPLATE_ADMIN_NOTICE, {
-        [KEY_ADMIN.name]: { value: cut(name, 10) },
-        [KEY_ADMIN.thing]: { value: cut('仪器借用待审批：' + instrumentName, 20) },
-        [KEY_ADMIN.time]: { value: nowTime() },
-        [KEY_ADMIN.status]: { value: '待审核' },
-        [KEY_ADMIN.remark]: { value: cut('用途：' + purpose, 20) }
-      }, 'pages/instruments/approve/approve')
-    }
+    await notifyAdmins(adminRes, TEMPLATE_ADMIN_NOTICE, {
+      [KEY_ADMIN.name]: { value: cut(name, 10) },
+      [KEY_ADMIN.thing]: { value: cut('仪器借用待审批：' + instrumentName, 20) },
+      [KEY_ADMIN.time]: { value: nowTime() },
+      [KEY_ADMIN.status]: { value: '待审核' },
+      [KEY_ADMIN.remark]: { value: cut('用途：' + purpose, 20) }
+    }, 'pages/instruments/approve/approve')
   } catch (e) {
     console.warn('提醒管理员订阅消息失败', e.message || e)
   }

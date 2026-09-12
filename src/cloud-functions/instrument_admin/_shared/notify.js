@@ -46,8 +46,19 @@ async function sendSubscribe(openid, templateId, data, page) {
   if (lastErr) throw lastErr
 }
 
+// 给一批管理员并行发同一则通知（订阅消息：静默降级）。
+// 管理员多时，串行 for+await 会让审批响应按人数线性变慢；这里用 allSettled 并行，
+// 任一失败都不影响其它管理员，也不向上抛（调用方通常不希望通知失败拖垮业务）。
+async function notifyAdmins(admins, templateId, data, page) {
+  if (!admins || admins.length === 0) return
+  await Promise.allSettled(admins.map(function (a) {
+    return sendSubscribe(a.openid, templateId, data, page)
+  }))
+}
+
 module.exports = {
   sendSubscribe,
+  notifyAdmins,
   TEMPLATE_ADMIN_NOTICE,
   TEMPLATE_RESULT_NOTICE,
   KEY_ADMIN,
