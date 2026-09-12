@@ -2,6 +2,7 @@ const app = getApp()
 const CACHE_KEY = 'index_cache'
 const { resolveAndJump } = require('../../utils/scan')
 const { canModule } = require('../../utils/permission')
+const { errTitle } = require('../../utils/err')
 const CACHE_TTL = 30000
 const TAB_PAGES = ['/pages/index/index', '/pages/tools/tools', '/pages/orders/orders', '/pages/mine/mine']
 
@@ -57,6 +58,10 @@ Page({
       data: previewing ? { previewAsWorker: true } : {}
     }).then(res => {
       const r = res.result || {}
+      if (r.success === false) {
+        wx.showToast({ title: r.error || '首页数据加载失败', icon: 'none' })
+        return
+      }
       this.setData({
         stats: r.stats || EMPTY_STATS,
         lowStockTools: r.lowStockTools || [],
@@ -72,7 +77,7 @@ Page({
       })
     }).catch(err => {
       console.error('首页数据加载失败', err)
-      wx.showToast({ title: '首页数据加载失败，请确认 dashboard 云函数已部署', icon: 'none' })
+      wx.showToast({ title: errTitle(err, '首页数据加载失败'), icon: 'none' })
     })
   },
 

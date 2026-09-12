@@ -7,7 +7,17 @@ const _ = db.command
 // 管理员可分配的模块（普通管理员按 modules 字段控制；超管全开）
 const ALL_MODULES = { orders: true, tools: true, instruments: true, leaves: true }
 
+// 统一错误协议：所有异常转成 { success:false, error } 返回，前端只读 error 字段。
+// 与 qr_code / worker_submission / order_admin 的写法保持一致。
 exports.main = async (event, context) => {
+  try {
+    return await handle(event)
+  } catch (e) {
+    return { success: false, error: e.message || '操作失败' }
+  }
+}
+
+async function handle(event) {
   const { OPENID } = cloud.getWXContext()
 
   // 查询或创建用户
@@ -75,6 +85,7 @@ exports.main = async (event, context) => {
   }
 
   return {
+    success: true,
     openid: OPENID,
     isNew: isNew,
     name: info.name,

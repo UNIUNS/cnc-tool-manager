@@ -15,8 +15,13 @@ Page({
           name: 'login',
           data: { code: res.code },
           success: (resp) => {
-            const result = resp.result
+            const result = resp.result || {}
             wx.hideLoading()
+            // 云函数失败时必须中断：否则 result.role 缺省为 worker，会把失败当成"以员工身份登录成功"
+            if (result.success === false || !result.openid) {
+              wx.showToast({ title: result.error || '登录失败，请重试', icon: 'none' })
+              return
+            }
             if (result.disabled) {
               wx.showModal({
                 title: '账号已停用',

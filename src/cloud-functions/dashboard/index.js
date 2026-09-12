@@ -31,6 +31,29 @@ async function countAll(collection, where) {
   return res.total
 }
 
+// 分页取全量报工记录。
+// 注意：不能再用 limit(1000) 一次拉取——本月报工记录超过 1000 条后会静默少算，
+// 工时/件数/报废率全部偏小，而这是算工资的数据（P0-3）。
+// 按小厂 20 人 × 每天 3 条 × 22 天估算，一个月就会超过 1000 条。
+const MONTH_PAGE_SIZE = 100
+const MONTH_MAX_PAGES = 30   // 单页 100 条 → 最多统计 3000 条
+
+async function fetchAllSubmissions(where) {
+  const all = []
+  for (let page = 0; page < MONTH_MAX_PAGES; page++) {
+    const res = await db.collection('worker_submissions')
+      .where(where)
+      .orderBy('_id', 'asc')      // 固定顺序，避免翻页时漏读/重读
+      .skip(page * MONTH_PAGE_SIZE)
+      .limit(MONTH_PAGE_SIZE)
+      .get()
+    const rows = res.data || []
+    for (const r of rows) all.push(r)
+    if (rows.length < MONTH_PAGE_SIZE) return all
+  }
+  throw new Error('本月报工记录超过 ' + (MONTH_PAGE_SIZE * MONTH_MAX_PAGES) + ' 条，无法一次统计，请联系管理员')
+}
+
 // 本月（已审核通过）生产概况：员工只看自己，管理员看全厂按工时排序
 async function buildMonthly(openid, isAdmin) {
   const month = monthStr()
@@ -39,8 +62,7 @@ async function buildMonthly(openid, isAdmin) {
     submit_date: db.RegExp({ regexp: '^' + month, options: '' })
   }
   const where = isAdmin ? cond : Object.assign({ _openid: openid }, cond)
-  const res = await db.collection('worker_submissions').where(where).limit(1000).get()
-  const list = res.data || []
+  const list = await fetchAllSubmissions(where)
 
   if (!isAdmin) {
     let good = 0, scrap = 0, hours = 0
@@ -98,7 +120,17 @@ async function buildMonthly(openid, isAdmin) {
   }
 }
 
+// 统一错误协议：所有异常转成 { success:false, error } 返回，前端只读 error 字段。
+// 与 qr_code / worker_submission / order_admin 的写法保持一致。
 exports.main = async (event) => {
+  try {
+    return await handle(event)
+  } catch (e) {
+    return { success: false, error: e.message || '操作失败' }
+  }
+}
+
+async function handle(event) {
   const { OPENID } = cloud.getWXContext()
 
   const userRes = await db.collection('users').where({ openid: OPENID }).get()

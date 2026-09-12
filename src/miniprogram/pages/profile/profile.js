@@ -1,4 +1,5 @@
 const app = getApp()
+const { errTitle } = require('../../utils/err')
 
 Page({
   data: {
@@ -37,13 +38,34 @@ Page({
     wx.showLoading({ title: '保存中...' })
 
     const finish = (avatar) => {
+      let saveFailed = false
       wx.cloud.callFunction({
         name: 'update_profile',
         data: { name: name, employeeNo: employeeNo, avatar: avatar || '' }
-      }).then(() => {
+      }).then((saveResp) => {
+        const sr = saveResp.result || {}
+        if (sr.success === false) {
+          // 保存失败：不再往下走，否则会接着提示"保存成功"
+          saveFailed = true
+          wx.showToast({ title: sr.error || '保存失败', icon: 'none' })
+          return null
+        }
         // 同步一次 login：把 cloud:// 头像转成可显示的临时链接（首页 image 不能直接用 cloud://）
-        return wx.cloud.callFunction({ name: 'login', data: {} }).catch(() => null)
+        // 这里 login 失败**不影响**"资料已保存"这一事实，只记日志——属有意忽略，不是漏判
+        return wx.cloud.callFunction({ name: 'login', data: {} }).then((lr) => {
+          const lres = (lr && lr.result) || {}
+          if (lres.success === false) {
+            console.warn('资料已保存，但同步登录信息失败：', lres.error)
+            return null
+          }
+          return lr
+        }).catch(() => null)
       }).then((resp) => {
+        if (saveFailed) {
+          wx.hideLoading()
+          this.setData({ saving: false })
+          return
+        }
         const result = (resp && resp.result) || {}
         const user = app.globalData.userInfo || wx.getStorageSync('userInfo') || {}
         user.name = result.name || name
@@ -63,7 +85,7 @@ Page({
         console.error('保存失败', err)
         wx.hideLoading()
         this.setData({ saving: false })
-        wx.showToast({ title: '保存失败，请重试', icon: 'none' })
+        wx.showToast({ title: errTitle(err, '保存失败，请重试'), icon: 'none' })
       })
     }
 

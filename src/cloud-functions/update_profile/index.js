@@ -4,7 +4,16 @@ const db = cloud.database()
 const _ = db.command
 
 // 保存用户资料（姓名/工号/头像）。users 记录由云函数创建、前端无权限直改，必须走云函数
+// 统一错误协议：所有异常转成 { success:false, error } 返回，前端只读 error 字段。
 exports.main = async (event) => {
+  try {
+    return await handle(event)
+  } catch (e) {
+    return { success: false, error: e.message || '操作失败' }
+  }
+}
+
+async function handle(event) {
   const { OPENID } = cloud.getWXContext()
   const name = (event.name || '').trim()
   const employeeNo = (event.employeeNo || '').trim()

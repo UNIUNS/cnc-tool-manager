@@ -25,7 +25,8 @@ App({
         data: {},
         success: (r) => {
           const result = r.result || {}
-          if (!result.openid) return
+          // 启动时的静默同步，失败不打扰用户；但必须中断，避免把失败结果写进本地缓存
+          if (result.success === false || !result.openid) return
           const merged = Object.assign({}, ui, {
             openid: result.openid,
             name: result.name || ui.name || '',
