@@ -104,7 +104,9 @@ async function incOrderProgress(orderId, parts, good, total) {
     const res = await db.collection('orders')
       .where({ _id: orderId, [key]: _.lte(limit) })
       .update({ data: { [key]: _.inc(good) } })
-    if (!res.stats || res.stats.updated === 0) {
+    // 只在**明确知道** updated === 0 时才判定失败；返回结构异常时退化为旧行为（不保护但不破坏审批）
+    const n = (res && res.stats && typeof res.stats.updated === 'number') ? res.stats.updated : null
+    if (n === 0) {
       for (const q of applied) {
         await db.collection('orders').doc(orderId).update({ data: { ['done_by_process.' + q]: _.inc(-good) } })
       }
@@ -216,12 +218,13 @@ async function handle(event) {
     const claim = await db.collection('worker_submissions')
       .where({ _id: submissionId, status: 'pending' })
       .update({ data: { status: 'approved', approver: approver, approved_at: db.serverDate() } })
-    if (!claim.stats || claim.stats.updated === 0) {
+    // 只在**明确知道** updated === 0 时才判定"没抢到"；返回结构异常时按旧行为继续，避免把所有审批都判成失败
+    const claimN = (claim && claim.stats && typeof claim.stats.updated === 'number') ? claim.stats.updated : null
+    if (claimN === 0) {
       const again = await db.collection('worker_submissions').doc(submissionId).get()
       if (again.data && again.data.status === 'approved') return { success: true, already: true }
       throw new Error('该记录不是待审核状态（可能已被撤回或删除）')
     }
-
     // 订单进度累计：条件更新，保证累加后不超需求；失败则把记录退回 pending，避免"已通过但没计入进度"
     try {
       await incOrderProgress(order._id, parts, good, total)
