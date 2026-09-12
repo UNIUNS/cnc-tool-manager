@@ -2,7 +2,7 @@
   "miniprogramRoot": "miniprogram/",
   "cloudfunctionRoot": "cloud-functions/",
   "compileType": "miniprogram",
-  "appid": "wxYOUR_APPID",
+  "appid": "wx2bb9d972346b4cb5",
   "projectname": "cnc-tool-manager",
   "libVersion": "3.16.2",
   "setting": {
