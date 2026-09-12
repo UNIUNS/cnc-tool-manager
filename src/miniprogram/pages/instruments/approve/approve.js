@@ -1,5 +1,6 @@
 const app = getApp()
 const { TEMPLATE_SUBMIT_NOTICE, requestSubscribe } = require('../../../utils/subscribe')
+const { errTitle } = require('../../../utils/err')
 
 const TABS = [
   { key: 'pending', label: '待审批' },
@@ -40,11 +41,16 @@ Page({
       data: { action: 'list', status: t === 'return' ? 'return' : (t === 'all' ? 'all' : '') }
     }).then(res => {
       const result = res.result || {}
+      if (result.success === false) {
+        this.setData({ loading: false })
+        wx.showToast({ title: result.error || '加载失败', icon: 'none' })
+        return
+      }
       const list = (result.list || []).map(this.decorate)
       this.setData({ list: list, loading: false })
     }).catch(err => {
       console.error('加载借用记录失败', err)
-      wx.showToast({ title: '加载失败，请确认云函数已部署', icon: 'none' })
+      wx.showToast({ title: errTitle(err, '加载失败'), icon: 'none' })
       this.setData({ loading: false })
     })
   },
@@ -79,15 +85,16 @@ Page({
           name: 'instrument_admin',
           data: { action: 'approve', recordId: id }
         }).then((resp) => {
-          if (resp.result && resp.result.error) {
-            wx.showToast({ title: resp.result.error, icon: 'none' })
+          const r = resp.result || {}
+          if (r.success === false) {
+            wx.showToast({ title: r.error || '审批失败', icon: 'none' })
             return
           }
           wx.showToast({ title: '已通过', icon: 'success' })
           this.loadData()
         }).catch(err => {
           console.error('审批失败', err)
-          wx.showToast({ title: '审批失败', icon: 'error' })
+          wx.showToast({ title: errTitle(err, '审批失败'), icon: 'none' })
         })
       }
     })
@@ -105,12 +112,17 @@ Page({
         wx.cloud.callFunction({
           name: 'instrument_admin',
           data: { action: 'confirmReturn', recordId: id }
-        }).then(() => {
+        }).then((resp) => {
+          const r = resp.result || {}
+          if (r.success === false) {
+            wx.showToast({ title: r.error || '确认归还失败', icon: 'none' })
+            return
+          }
           wx.showToast({ title: '已确认归还', icon: 'success' })
           this.loadData()
         }).catch(err => {
           console.error('确认归还失败', err)
-          wx.showToast({ title: '操作失败', icon: 'error' })
+          wx.showToast({ title: errTitle(err, '操作失败'), icon: 'none' })
         })
       }
     })
