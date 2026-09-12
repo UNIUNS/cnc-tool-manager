@@ -11,7 +11,19 @@ function canModule(user, mod) {
   return !!m[mod]
 }
 
+// 统一错误协议：所有异常转成 { success:false, error } 返回，前端只读 error 字段。
+// 与 qr_code / worker_submission / tool_claim / order_admin 的写法保持一致。
+// 注意：成功路径也必须带 success:true——原来的 parseExcel 只返回 { list, errors }，
+// 补 success 判断时若没有 true，前端无法区分"业务失败"与"正常返回"。
 exports.main = async (event) => {
+  try {
+    return await handle(event)
+  } catch (e) {
+    return { success: false, error: e.message || '操作失败' }
+  }
+}
+
+async function handle(event) {
   const { OPENID } = cloud.getWXContext()
 
   // 管理员身份校验
@@ -22,10 +34,10 @@ exports.main = async (event) => {
   }
 
   if (event.action === 'parse') {
-    return await parseExcel(event.fileID)
+    return Object.assign({ success: true }, await parseExcel(event.fileID))
   }
   if (event.action === 'import') {
-    return await importOrders(event.orders)
+    return Object.assign({ success: true }, await importOrders(event.orders))
   }
   throw new Error('未知操作')
 }

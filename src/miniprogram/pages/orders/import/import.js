@@ -1,4 +1,5 @@
 const app = getApp()
+const { errTitle } = require('../../../utils/err')
 
 Page({
   data: {
@@ -45,6 +46,11 @@ Page({
             data: { action: 'parse', fileID: uploadRes.fileID }
           }).then(parseRes => {
             const result = parseRes.result || {}
+            if (result.success === false) {
+              self.setData({ uploading: false })
+              wx.showToast({ title: result.error || '解析失败', icon: 'none' })
+              return
+            }
             self.setData({
               uploading: false,
               fileID: uploadRes.fileID,
@@ -60,7 +66,7 @@ Page({
           }).catch(err => {
             console.error('解析失败', err)
             self.setData({ uploading: false })
-            wx.showToast({ title: '解析失败，请检查文件格式', icon: 'error' })
+            wx.showToast({ title: errTitle(err, '解析失败，请检查文件格式'), icon: 'none' })
           })
         }).catch(err => {
           console.error('上传失败', err)
@@ -81,12 +87,17 @@ Page({
       data: { action: 'import', orders: this.data.list }
     }).then(res => {
       const result = res.result || {}
+      if (result.success === false) {
+        this.setData({ importing: false })
+        wx.showToast({ title: result.error || '导入失败', icon: 'none' })
+        return
+      }
       this.setData({ importing: false, result: result })
       wx.showToast({ title: '导入完成', icon: 'success' })
     }).catch(err => {
       console.error('导入失败', err)
       this.setData({ importing: false })
-      wx.showToast({ title: '导入失败', icon: 'error' })
+      wx.showToast({ title: errTitle(err, '导入失败'), icon: 'none' })
     })
   },
 
