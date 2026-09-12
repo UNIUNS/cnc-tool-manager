@@ -155,6 +155,44 @@ async function handle(event) {
     throw new Error('无订单管理权限')
   }
 
+  // 创建订单（服务端校验权限 + 查重，替代前端 orders.add 直写）
+  if (action === 'createOrder') {
+    const orderNo = String(event.orderNo || '').trim()
+    const partName = String(event.partName || '').trim()
+    if (!orderNo) throw new Error('请输入订单号')
+    if (!partName) throw new Error('请输入工件名称')
+    const totalQty = parseInt(event.totalQty, 10)
+    if (!totalQty || totalQty < 1) throw new Error('请输入有效数量')
+
+    // 工序：非空、去重、不能含 +（与 updateOrder 同规则）
+    let processes = event.processes
+    if (!Array.isArray(processes) || processes.length === 0) throw new Error('请至少选择一个工序')
+    const clean = []
+    for (const p of processes) {
+      const name = String(p || '').trim()
+      if (!name || name.indexOf('+') >= 0) continue
+      if (clean.indexOf(name) === -1) clean.push(name)
+    }
+    if (clean.length === 0) throw new Error('工序无效')
+
+    // 查重：同一订单号已存在则拒绝，避免重复创建（提示走导入/编辑）
+    const dupRes = await db.collection('orders').where({ order_no: orderNo }).limit(1).get()
+    if (dupRes.data.length > 0) throw new Error('订单号已存在：' + orderNo)
+
+    const addRes = await db.collection('orders').add({
+      data: {
+        order_no: orderNo,
+        part_name: partName,
+        total_qty: totalQty,
+        processes: clean,
+        status: 'active',
+        created_by: user.name || user.nickName || '管理员',
+        created_at: db.serverDate()
+      }
+    })
+    return { success: true, id: addRes._id }
+  }
+
   // 批量设置订单工序（导入的订单没有 _openid，必须走云函数）
   if (action === 'setProcesses') {
     const { ids, processes } = event

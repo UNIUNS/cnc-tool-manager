@@ -116,22 +116,16 @@ Page({
 
     this.setData({ submitting: true })
 
-    const user = app.globalData.userInfo || wx.getStorageSync('userInfo')
-
     wx.cloud.callFunction({
       name: 'tool_claim',
       data: {
         type: type,
         toolId: selectedTool._id,
-        toolName: selectedTool.name,
-        toolCode: selectedTool.code,
         quantity: quantity,
         purpose: purpose,
         remark: remark,
         oldToolModel: oldToolModel,
-        expectReturnDate: expectReturnDate,
-        workerId: (user && user.openid) || '',
-        workerName: (user && (user.name || user.nickName)) || '员工'
+        expectReturnDate: expectReturnDate
       }
     }).then((resp) => {
       const r = resp.result || {}

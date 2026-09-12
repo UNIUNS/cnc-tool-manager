@@ -71,22 +71,29 @@ Page({
 
     this.setData({ submitting: true })
 
-    wx.cloud.database().collection('orders').add({
+    // 订单创建走 order_admin 云函数，由服务端校验权限 + 查重（前端只做提示，不做安全边界）
+    wx.cloud.callFunction({
+      name: 'order_admin',
       data: {
-        order_no: orderNo,
-        part_name: partName,
-        total_qty: qty,
-        processes: processes,
-        status: 'active',
-        created_at: wx.cloud.database().serverDate()
+        action: 'createOrder',
+        orderNo: orderNo,
+        partName: partName,
+        totalQty: qty,
+        processes: processes
       }
-    }).then(() => {
+    }).then((resp) => {
+      const r = resp.result || {}
+      if (r.success === false) {
+        wx.showToast({ title: r.error || '创建失败', icon: 'none' })
+        this.setData({ submitting: false })
+        return
+      }
       wx.showToast({ title: '订单创建成功', icon: 'success' })
       this.setData({ orderNo: '', partName: '', totalQty: '', processOptions: PRESET_PROCESSES.map(name => ({ name: name, active: false })), selectedText: '', customProcess: '', submitting: false })
       setTimeout(() => wx.navigateBack(), 1000)
     }).catch(err => {
       console.error(err)
-      wx.showToast({ title: '创建失败', icon: 'error' })
+      wx.showToast({ title: '创建失败，请确认 order_admin 已部署', icon: 'none' })
       this.setData({ submitting: false })
     })
   }

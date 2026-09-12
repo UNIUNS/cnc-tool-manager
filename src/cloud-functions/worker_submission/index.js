@@ -210,6 +210,16 @@ async function handle(event) {
   // 提交工作记录（默认 action）
   const { orderNo, process, machineNo, totalQty, scrapQty, workHours, shift, photos, remark } = event
 
+  // 生产权限：只有员工（worker）或「班组长」标记（admin 且 work=true）可提交报工。
+  // 普通管理员（work=false）与超级管理员默认不参与一线生产，前端隐藏入口，这里服务端兜底。
+  // 规则与前端一致：生产入口显示条件是 (!isAdmin || work)，即 role==='worker' 或 work===true。
+  if (me && me.role === 'admin' && !me.work) {
+    throw new Error('当前账号未开通生产操作权限，请联系管理员设置「班组长」标记')
+  }
+  if (me && me.role === 'super_admin') {
+    throw new Error('超级管理员不参与一线生产，请使用员工账号提交报工')
+  }
+
   if (!orderNo) throw new Error('缺少订单号')
   if (!process) throw new Error('请选择工序')
   if (!machineNo) throw new Error('请选择机台')

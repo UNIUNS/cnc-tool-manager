@@ -212,6 +212,7 @@ const workerFn = require(path.join(CF, 'worker_submission', 'index.js'))
 const orderAdminFn = require(path.join(CF, 'order_admin', 'index.js'))
 const orderProgressFn = require(path.join(CF, 'order_progress', 'index.js'))
 const toolClaimAdminFn = require(path.join(CF, 'tool_claim_admin', 'index.js'))
+const toolClaimFn = require(path.join(CF, 'tool_claim', 'index.js'))
 
 // ---------------------------------------------------------------------------
 // 3. 测试脚手架
@@ -564,6 +565,47 @@ async function main() {
   check('新增传合法 stock → 成功', r.success === true, JSON.stringify(r))
   check('新增后初始库存 = 10', newTool && newTool.stock === 10, 'stock=' + (newTool && newTool.stock))
   check('新增后初始状态 = active', newTool && newTool.status === 'active', 'status=' + (newTool && newTool.status))
+
+  // --- 场景 18：权限边界（订单创建走云函数 / work 标记 / 申领字段可信度）---
+  console.log('\n[场景 18] 权限边界：订单创建服务端校验 + work 标记 + 申领字段可信度')
+  seed()
+  // 1) 订单创建：worker 无权限
+  currentOpenid = WORKER
+  r = await orderAdminFn.main({ action: 'createOrder', orderNo: 'ORD-NEW', partName: '新工件', totalQty: 50, processes: ['正面'] })
+  check('worker 创建订单被拒（无订单管理权限）', r.success === false && /无订单管理权限/.test(r.error || ''), JSON.stringify(r))
+  // 2) 管理员创建订单成功
+  currentOpenid = ADMIN
+  r = await orderAdminFn.main({ action: 'createOrder', orderNo: 'ORD-NEW', partName: '新工件', totalQty: 50, processes: ['正面'] })
+  check('管理员创建订单成功', r.success === true, JSON.stringify(r))
+  // 3) 重复订单号被拒
+  r = await orderAdminFn.main({ action: 'createOrder', orderNo: 'ORD-NEW', partName: '新工件2', totalQty: 50, processes: ['正面'] })
+  check('重复订单号被拒（订单号已存在）', r.success === false && /订单号已存在/.test(r.error || ''), JSON.stringify(r))
+  // 4) work 标记：admin 且 work=false 不能提交报工
+  col('users')['u3'] = { _id: 'u3', openid: 'openid-admin2', name: '班组长甲', role: 'admin', status: 'active', modules: null, work: false }
+  col('users')['u4'] = { _id: 'u4', openid: 'openid-admin3', name: '班组长乙', role: 'admin', status: 'active', modules: null, work: true }
+  currentOpenid = 'openid-admin2'
+  r = await workerFn.main({ action: 'create', orderNo: 'ORD-1', process: '正面', machineNo: 'CNC-99', totalQty: 10, scrapQty: 0, workHours: 2, shift: 'day' })
+  check('admin 且 work=false 提交报工被拒', r.success === false && /生产操作权限/.test(r.error || ''), JSON.stringify(r))
+  // 5) work=true 的管理员可提交
+  currentOpenid = 'openid-admin3'
+  r = await workerFn.main({ action: 'create', orderNo: 'ORD-1', process: '正面', machineNo: 'CNC-98', totalQty: 10, scrapQty: 0, workHours: 2, shift: 'day' })
+  check('admin 且 work=true 提交报工成功', r.success === true, JSON.stringify(r))
+  // 6) 申领字段可信度：伪造 workerName/toolName 应被忽略，落库用服务端真值
+  seed()
+  currentOpenid = WORKER
+  col('tools')['tk1'] = { _id: 'tk1', code: 'T100', name: '真刀名', stock: 20, safe_stock: 1, unit: '把', status: 'active', claim_types: ['claim'] }
+  r = await toolClaimFn.main({ action: 'claim', toolId: 'tk1', quantity: 2, type: 'claim', purpose: '用', remark: '' })
+  check('申领提交成功', r.success === true, JSON.stringify(r))
+  const claimRec = Object.keys(col('tool_claims')).map(function (k) { return col('tool_claims')[k] })[0]
+  check('落库 userId = 服务端 OPENID（非伪造）', claimRec && claimRec.userId === WORKER, 'userId=' + (claimRec && claimRec.userId))
+  check('落库 userName = 服务端姓名（小李）', claimRec && claimRec.userName === '小李', 'userName=' + (claimRec && claimRec.userName))
+  check('落库 toolName = 服务端刀名（真刀名）', claimRec && claimRec.toolName === '真刀名', 'toolName=' + (claimRec && claimRec.toolName))
+  check('落库 toolCode = 服务端编号（T100）', claimRec && claimRec.toolCode === 'T100', 'toolCode=' + (claimRec && claimRec.toolCode))
+  // 7) quantity 校验：小数 / 非正整数被拒
+  r = await toolClaimFn.main({ action: 'claim', toolId: 'tk1', quantity: 1.5, type: 'claim', purpose: '用', remark: '' })
+  check('quantity 小数被拒（请输入正整数）', r.success === false && /正整数/.test(r.error || ''), JSON.stringify(r))
+  r = await toolClaimFn.main({ action: 'claim', toolId: 'tk1', quantity: 'abc', type: 'claim', purpose: '用', remark: '' })
+  check('quantity 非数字被拒（请输入正整数）', r.success === false && /正整数/.test(r.error || ''), JSON.stringify(r))
 
   console.log('\n=======================================')
   console.log('通过 ' + pass + ' 项，失败 ' + failures.length + ' 项')
